@@ -35,7 +35,20 @@ main(void)
 	Rune ltr[] = { 'l', 's', ' ', '-', 'l' };
 	Rune mixed[] = { 'a', 'b', ' ', 0x0633, 0x0644, 0x0627, 0x0645 };
 
+	Rune lead[] = { 0x0633, 0x0644, 0x0627, 0x0645, ' ', ' ' };
+	Glyph line[LEN(lead)];
+	Glyph g;
+	int i;
+
 	show(ltr, LEN(ltr));
 	show(mixed, LEN(mixed));
+	for (i = 0; i < (int)LEN(lead); i++) {
+		line[i].u = lead[i];
+		line[i].mode = 0;
+		line[i].fg = i;
+		line[i].bg = 0;
+	}
+	g = bidiglyph(line, LEN(lead), 0);
+	printf("glyph %04x:%u\n", (unsigned)g.u, g.fg);
 	return 0;
 }

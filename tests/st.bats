@@ -65,6 +65,12 @@ bidi() {
   [ "${lines[1]}" = "copy 0061:0 0062:1 0020:2 fee1:6 fe8e:5 fee0:4 feb3:3" ]
 }
 
+@test "bidi: the cell under the cursor shows the letter drawn there, not the first one typed" {
+  run bidi
+  [ "$status" -eq 0 ]
+  [ "${lines[2]}" = "glyph fee1:3" ]
+}
+
 @test "st links fribidi" {
   ldd "$WORK/st" | grep -q libfribidi
 }

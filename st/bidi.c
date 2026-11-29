@@ -64,3 +64,9 @@ bidiline(Line line, int n)
 	}
 	return out;
 }
+
+Glyph
+bidiglyph(Line line, int n, int x)
+{
+	return bidiline(line, n)[x];
+}

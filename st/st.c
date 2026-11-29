@@ -2684,8 +2684,8 @@ draw(void)
 		cx--;
 
 	drawregion(0, 0, term.col, term.row);
-	xdrawcursor(cx, term.c.y, term.line[term.c.y][cx],
-			term.ocx, term.ocy, term.line[term.ocy][term.ocx]);
+	xdrawcursor(cx, term.c.y, bidiglyph(term.line[term.c.y], term.col, cx),
+			term.ocx, term.ocy, bidiglyph(term.line[term.ocy], term.col, term.ocx));
 	term.ocx = cx;
 	term.ocy = term.c.y;
 	xfinishdraw();
