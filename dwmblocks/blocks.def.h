@@ -3,7 +3,7 @@
 
 static const Block blocks[] = {
 	/*Icon*/	/*Command*/	/*Update Interval*/	/*Update Signal*/
-	{"", "~/.config/dwmblocks/scripts/recording",	2,	0},
+	{"", "~/.config/dwmblocks/scripts/recording",	1,	0},
 	{"", "~/.config/dwmblocks/scripts/server",	60,	0},
 	{"cpu ", "~/.config/dwmblocks/scripts/cpu_temp.sh",	2,	0},
 	{"mem ", "~/.config/dwmblocks/scripts/ram_usage.sh",	2,	0},
