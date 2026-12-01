@@ -23,6 +23,16 @@ teardown() {
   grep -q '"#c77a7a"' "$REPO/st/config.def.h"
 }
 
+@test "a program sets the clipboard through OSC 52, as nvim and tmux do over ssh" {
+  start_xvfb
+  "$WORK/st" -g 80x24+0+0 -e sh -c 'printf "\033]52;c;%s\a" "$(printf from-chips | base64)"; sleep 10' & ST_PID=$!
+  for _ in $(seq 50); do
+    [ "$(xclip -o -selection clipboard 2>/dev/null)" = from-chips ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
 @test "st reloads its background on USR1" {
   start_xvfb
   printf 'st.background: #282828\n' | xrdb -load
