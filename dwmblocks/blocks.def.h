@@ -14,5 +14,5 @@ static const Block blocks[] = {
 };
 
 //sets delimiter between status commands. NULL character ('\0') means no delimiter.
-static char delim[] = " | ";
-static unsigned int delimLen = 5;
+static char delim[] = " \x04|\x01 ";
+static unsigned int delimLen = 6;

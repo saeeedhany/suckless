@@ -60,7 +60,7 @@
 
 /* enums */
 enum { CurNormal, CurResize, CurMove, CurLast }; /* cursor */
-enum { SchemeNorm, SchemeSel }; /* color schemes */
+enum { SchemeNorm, SchemeSel, SchemeAccent, SchemeRed, SchemeDim }; /* color schemes */
 enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
        NetWMFullscreen, NetWMSticky, NetActiveWindow, NetWMWindowType,
        NetWMWindowTypeDialog, NetClientList, NetClientInfo, NetLast }; /* EWMH atoms */
@@ -177,6 +177,8 @@ static void detach(Client *c);
 static void detachstack(Client *c);
 static Monitor *dirtomon(int dir);
 static void drawbar(Monitor *m);
+static void drawstatus(Monitor *m, int tw);
+static int statuswidth(const char *s);
 static void drawbars(void);
 static void enternotify(XEvent *e);
 static void expose(XEvent *e);
@@ -489,7 +491,7 @@ buttonpress(XEvent *e)
 			arg.ui = 1 << i;
 		} else if (ev->x < x + TEXTW(selmon->ltsymbol))
 			click = ClkLtSymbol;
-		else if (ev->x > selmon->ww - (int)TEXTW(stext))
+		else if (ev->x > selmon->ww - statuswidth(stext) - 2)
 			click = ClkStatusText;
 		else
 			click = ClkWinTitle;
@@ -746,6 +748,50 @@ dirtomon(int dir)
 	return m;
 }
 
+/* status text may switch colors: \x01 normal, \x02 accent, \x03 red, \x04 dim */
+static const int statusschemes[] = { SchemeNorm, SchemeAccent, SchemeRed, SchemeDim };
+
+int
+statuswidth(const char *s)
+{
+	char buf[sizeof stext];
+	int i, j;
+
+	for (i = j = 0; s[i] && j < (int)sizeof buf - 1; i++)
+		if ((unsigned char)s[i] >= ' ')
+			buf[j++] = s[i];
+	buf[j] = '\0';
+	return TEXTW(buf) - lrpad;
+}
+
+void
+drawstatus(Monitor *m, int tw)
+{
+	char buf[sizeof stext], *seg, *p, c;
+	int x = m->ww - tw;
+	Clr *scm = scheme[SchemeNorm];
+
+	drw_setscheme(drw, scheme[SchemeNorm]);
+	drw_rect(drw, x, 0, tw, bh, 1, 1);
+	strncpy(buf, stext, sizeof buf - 1);
+	buf[sizeof buf - 1] = '\0';
+	for (seg = p = buf; ; p++) {
+		if (*p && (unsigned char)*p >= ' ')
+			continue;
+		c = *p;
+		*p = '\0';
+		if (*seg) {
+			drw_setscheme(drw, scm);
+			x = drw_text(drw, x, 0, TEXTW(seg) - lrpad, bh, 0, seg, 0);
+		}
+		if (!c)
+			break;
+		if (c >= 1 && c <= (int)LENGTH(statusschemes))
+			scm = scheme[statusschemes[c - 1]];
+		seg = p + 1;
+	}
+}
+
 void
 drawbar(Monitor *m)
 {
@@ -760,9 +806,8 @@ drawbar(Monitor *m)
 
 	/* draw status first so it can be overdrawn by tags later */
 	if (m == selmon) { /* status is only drawn on selected monitor */
-		drw_setscheme(drw, scheme[SchemeNorm]);
-		tw = TEXTW(stext) - lrpad + 2; /* 2px right padding */
-		drw_text(drw, m->ww - tw, 0, tw, bh, 0, stext, 0);
+		tw = statuswidth(stext) + 2; /* 2px right padding */
+		drawstatus(m, tw);
 	}
 
 	for (c = m->clients; c; c = c->next) {

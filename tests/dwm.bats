@@ -247,7 +247,7 @@ start_dwm_with_st() {
 
 @test "every rule sends windows to a tag that exists" {
   local f="$REPO/dwm/config.def.h" ntags n
-  ntags=$(grep -m1 'tags\[\] *=' "$f" | grep -o '"[^"]*"' | wc -l)
+  ntags=$(grep -m1 'tags\[\] *=' "$f" | sed 's/.*{//; s/}.*//' | tr ',' '\n' | grep -c .)
   while read -r n; do
     [ "$n" -lt "$ntags" ] || { echo "a rule uses tag $((n + 1)) of $ntags"; return 1; }
   done < <(sed -n '/^static const Rule rules/,/^};/p' "$f" | grep -oE '1 *<< *[0-9]+' | grep -oE '[0-9]+$')
@@ -432,4 +432,63 @@ has_icon() { grep -qaF "$(printf "\\U$(printf %08x "0x$2")")" "$1"; }
     has_icon "$WORK/dwm" "${pair#*:}" || { echo "${pair%%:*} lacks its icon"; return 1; }
   done
   ! has_icon "$WORK/dwm" f08c7
+}
+
+bar_colors() {
+  xwd -root -silent | magick xwd:- -crop 800x12+0+2 +repage -format %c histogram:info:- 2>/dev/null |
+    grep -oE '#[0-9A-Fa-f]{6}' | tr 'A-F' 'a-f' | sort -u
+}
+
+# status_left: x where the drawn status text begins, from the right 300px of the bar
+status_left() {
+  xwd -root -silent | magick xwd:- -crop 300x12+500+2 +repage -trim -format '%X' info:- 2>/dev/null
+}
+
+wait_for_bar_color() {
+  local i
+  for i in $(seq 30); do
+    bar_colors | grep -qx "$1" && return 0
+    sleep 0.1
+  done
+  echo "bar has $(bar_colors | paste -sd' '), wanted $1" >&2
+  return 1
+}
+
+@test "status text switches color at control bytes: normal, accent, red, dim" {
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 '#282828'
+  xsetroot -name "$(printf '\001████\002████\003████\004████')"
+  for c in '#93877c' '#c8a46b' '#c26a6a' '#666666'; do
+    wait_for_bar_color "$c"
+  done
+}
+
+@test "control bytes take no room: colored and plain status start at the same x" {
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 '#282828'
+  xsetroot -name "████"
+  sleep 0.3
+  plain=$(status_left)
+  xsetroot -name "$(printf '\003██\001██')"
+  wait_for_bar_color '#c26a6a'
+  [ -n "$plain" ]
+  [ "$(status_left)" = "$plain" ]
+}
+
+@test "the status colors follow the theme on SIGHUP" {
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 '#282828'
+  xsetroot -name "$(printf '\003████')"
+  wait_for_bar_color '#c26a6a'
+  printf 'dwm.redcolor: #ff0000\n' | xrdb -merge
+  kill -HUP "$DWM_PID"
+  xsetroot -name "$(printf '\003█████')"
+  wait_for_bar_color '#ff0000'
+  ! bar_colors | grep -qx '#c26a6a'
 }
