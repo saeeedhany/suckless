@@ -17,6 +17,10 @@ setup() {
   getent group "$group" >/dev/null
 }
 
+@test "slock falls back to the drop user's own group where the named group is missing, as on void" {
+  grep -q 'getgrnam(group)) && !(grp = getgrgid(pwd->pw_gid))' "$REPO/slock/slock.c"
+}
+
 @test "slock takes its colors from Xresources, so theme recolors it" {
   make -C "$WORK" >/dev/null 2>&1
   for r in slock.init slock.input slock.failed; do
