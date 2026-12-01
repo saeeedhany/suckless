@@ -25,7 +25,28 @@ static char *colors[][3] = {
 };
 
 /* tagging */
-static const char *tags[] = { "󰣇", "2", "3", "4" };
+#if defined(DISTRO_arch)
+#define DISTRO_ICON "󰣇"
+#elif defined(DISTRO_void)
+#define DISTRO_ICON ""
+#elif defined(DISTRO_debian)
+#define DISTRO_ICON ""
+#elif defined(DISTRO_ubuntu)
+#define DISTRO_ICON ""
+#elif defined(DISTRO_fedora)
+#define DISTRO_ICON ""
+#elif defined(DISTRO_gentoo)
+#define DISTRO_ICON ""
+#elif defined(DISTRO_nixos)
+#define DISTRO_ICON ""
+#elif defined(DISTRO_alpine)
+#define DISTRO_ICON ""
+#elif defined(DISTRO_linuxmint)
+#define DISTRO_ICON ""
+#else
+#define DISTRO_ICON ""
+#endif
+static const char *tags[] = { DISTRO_ICON, "2", "3", "4" };
 
 static const Rule rules[] = {
 	/* xprop(1):

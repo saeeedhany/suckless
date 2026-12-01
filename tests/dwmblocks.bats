@@ -24,6 +24,13 @@ rodata() { objdump -s -j .rodata "$1" | grep -oE '^ [0-9a-f]{4,} .*' | cut -c11-
   grep -qE 'date_time",[[:space:]]*60,[[:space:]]*0\},' "$f"
 }
 
+@test "blocks: recording comes first and hides when idle, then the server, once a minute" {
+  f="$REPO/dwmblocks/blocks.def.h"
+  [ "$(grep -oE 'scripts/[a-z_.]+' "$f" | head -2 | paste -sd' ')" = "scripts/recording scripts/server" ]
+  grep -qE '\{"", "~/.config/dwmblocks/scripts/recording",[[:space:]]*2,' "$f"
+  grep -qE '\{"", "~/.config/dwmblocks/scripts/server",[[:space:]]*60,' "$f"
+}
+
 load helpers/x
 
 teardown() {

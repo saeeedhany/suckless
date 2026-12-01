@@ -63,7 +63,8 @@ geometry() {
     id=$(xdotool search --class dmenu 2>/dev/null | head -1) && [[ -n "$id" ]] && break
     sleep 0.1
   done
-  xwininfo -id "$id" | awk '
+  [[ -n "$id" ]] || { echo "no dmenu window" >&2; return 1; }
+  xwininfo -id "$id" </dev/null | awk '
     /Absolute upper-left X/ { x = $NF } /Absolute upper-left Y/ { y = $NF }
     /Width:/ { w = $NF } /Height:/ { h = $NF } /Border width/ { b = $NF }
     END { print x, y, w, h, b }'

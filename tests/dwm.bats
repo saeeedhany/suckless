@@ -14,7 +14,8 @@ setup() {
 window_x() {
   local id
   id=$(xdotool search --name "$1" | head -1)
-  xwininfo -id "$id" | awk '/Absolute upper-left X/ { print $4 }'
+  [ -n "$id" ] || { echo "no window named $1" >&2; return 1; }
+  xwininfo -id "$id" </dev/null | awk '/Absolute upper-left X/ { print $4 }'
 }
 
 teardown() {
@@ -59,7 +60,7 @@ teardown() {
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
   wait_for_pixel 400 5 '#282828'
-  "$BATS_TEST_TMPDIR/st/st" -t probe & ST_PID=$!
+  "$BATS_TEST_TMPDIR/st/st" -t probe -e sleep 300 & ST_PID=$!
   for i in $(seq 30); do xdotool search --name probe >/dev/null 2>&1 && break; sleep 0.1; done
   sleep 0.3
   xdotool key super+shift+2
@@ -81,7 +82,7 @@ teardown() {
 start_probe() {
   rsync -a "$REPO/st/" "$BATS_TEST_TMPDIR/st/"
   make -C "$BATS_TEST_TMPDIR/st" >/dev/null 2>&1
-  "$BATS_TEST_TMPDIR/st/st" -t probe & ST_PID=$!
+  "$BATS_TEST_TMPDIR/st/st" -t probe -e sleep 300 & ST_PID=$!
   for i in $(seq 30); do xdotool search --name probe >/dev/null 2>&1 && break; sleep 0.1; done
   sleep 0.3
 }
@@ -415,4 +416,20 @@ start_dwm_with_st() {
 @test "super ctrl n opens the note picker" {
   grep -q 'notepickcmd\[\] *= { "note", "-p", NULL }' "$REPO/dwm/config.def.h"
   grep -qE 'MODKEY\|ControlMask, +XK_n, +spawn, +\{\.v = notepickcmd \}' "$REPO/dwm/config.def.h"
+}
+
+has_icon() { grep -qaF "$(printf "\\U$(printf %08x "0x$2")")" "$1"; }
+
+@test "the first tag shows the icon of the distro dwm was built on" {
+  . /etc/os-release
+  case "$ID" in
+    arch) has_icon "$WORK/dwm" f08c7 ;;
+    void) has_icon "$WORK/dwm" f32e ;;
+  esac
+  for pair in arch:f08c7 void:f32e debian:f306 somethingelse:f17c; do
+    make -s -C "$WORK" clean >/dev/null
+    make -s -C "$WORK" DISTRO="${pair%%:*}" >/dev/null 2>&1
+    has_icon "$WORK/dwm" "${pair#*:}" || { echo "${pair%%:*} lacks its icon"; return 1; }
+  done
+  ! has_icon "$WORK/dwm" f08c7
 }
