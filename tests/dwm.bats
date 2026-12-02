@@ -32,18 +32,18 @@ teardown() {
   grep -qa normbgcolor "$WORK/dwm"
 }
 
-@test "bar uses the compiled default bg #282828" {
+@test "bar uses the compiled default bg #2a2826" {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
 }
 
 @test "bar follows Xresources after SIGHUP and dwm survives" {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   printf 'dwm.normbgcolor: #161717\ndwm.selbgcolor: #161717\n' | xrdb -merge
   kill -HUP "$DWM_PID"
   # dwm acts on the signal at its next X event; theme sends one the same way
@@ -59,7 +59,7 @@ teardown() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   "$BATS_TEST_TMPDIR/st/st" -t probe -e sleep 300 & ST_PID=$!
   for i in $(seq 30); do xdotool search --name probe >/dev/null 2>&1 && break; sleep 0.1; done
   sleep 0.3
@@ -92,7 +92,7 @@ start_probe() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   start_probe
   xdotool key super+shift+2
   sleep 0.3
@@ -105,7 +105,7 @@ start_probe() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   start_probe
   xdotool key super+shift+2
   sleep 0.3
@@ -149,7 +149,7 @@ geometry() { xdotool getwindowgeometry --shell "$1" | grep -E "^$2=" | cut -d= -
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   xdotool key super+ctrl+Return
   float=$(new_window "")
   sleep 0.5
@@ -175,7 +175,7 @@ geometry() { xdotool getwindowgeometry --shell "$1" | grep -E "^$2=" | cut -d= -
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   xdotool key super+ctrl+w
   win=$(new_window "")
   sleep 0.5
@@ -194,7 +194,7 @@ start_dwm_with_st() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
 }
 
 @test "the floating terminal is st with class floatterm, floated by a rule" {
@@ -255,8 +255,8 @@ start_dwm_with_st() {
 
 @test "windows wear a thin outline, the focused one a step brighter" {
   grep -q 'borderpx  = 1;' "$REPO/dwm/config.def.h"
-  grep -q 'normbordercolor\[COLORLEN\] = "#4e4e4e"' "$REPO/dwm/config.def.h"
-  grep -q 'selbordercolor\[COLORLEN\]  = "#5a5a5a"' "$REPO/dwm/config.def.h"
+  grep -q 'normbordercolor\[COLORLEN\] = "#514f4b"' "$REPO/dwm/config.def.h"
+  grep -q 'selbordercolor\[COLORLEN\]  = "#5e5b56"' "$REPO/dwm/config.def.h"
 }
 
 @test "super shift p pins a floating window to the top right, on every tag" {
@@ -458,9 +458,9 @@ wait_for_bar_color() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   xsetroot -name "$(printf '\001████\002████\003████\004████')"
-  for c in '#93877c' '#c8a46b' '#c26a6a' '#666666'; do
+  for c in '#93877c' '#c8a46b' '#c2716a' '#6a6662'; do
     wait_for_bar_color "$c"
   done
 }
@@ -469,12 +469,12 @@ wait_for_bar_color() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   xsetroot -name "████"
   sleep 0.3
   plain=$(status_left)
   xsetroot -name "$(printf '\003██\001██')"
-  wait_for_bar_color '#c26a6a'
+  wait_for_bar_color '#c2716a'
   [ -n "$plain" ]
   [ "$(status_left)" = "$plain" ]
 }
@@ -483,12 +483,12 @@ wait_for_bar_color() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
   xsetroot -name "$(printf '\003████')"
-  wait_for_bar_color '#c26a6a'
+  wait_for_bar_color '#c2716a'
   printf 'dwm.redcolor: #ff0000\n' | xrdb -merge
   kill -HUP "$DWM_PID"
   xsetroot -name "$(printf '\003█████')"
   wait_for_bar_color '#ff0000'
-  ! bar_colors | grep -qx '#c26a6a'
+  ! bar_colors | grep -qx '#c2716a'
 }

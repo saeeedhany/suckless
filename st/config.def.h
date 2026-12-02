@@ -97,8 +97,8 @@ unsigned int tabspaces = 8;
 static const char *colorname[] = {
 	/* grey theme (dots); st.colorN in Xresources overrides, reloaded on USR1 */
 	/* normal */
-	"#353535", /* black */
-	"#c77a7a", /* red */
+	"#373533", /* black */
+	"#c7807a", /* red */
 	"#8aa66a", /* green */
 	"#c8a46b", /* yellow */
 	"#7b99a8", /* blue */
@@ -106,8 +106,8 @@ static const char *colorname[] = {
 	"#7fa39a", /* cyan */
 	"#ccc3b8", /* white */
 	/* bright */
-	"#7a7373", /* bright black */
-	"#d27c7c", /* bright red */
+	"#7c7771", /* bright black */
+	"#d2837c", /* bright red */
 	"#9ab87a", /* bright green */
 	"#d8b47a", /* bright yellow */
 	"#8daab8", /* bright blue */
@@ -119,9 +119,9 @@ static const char *colorname[] = {
 
 	/* defaults: foreground, background, cursor, reverse cursor */
 	"#ccc3b8", /* foreground */
-	"#282828", /* background */
+	"#2a2826", /* background */
 	"#c8a46b", /* cursor */
-	"#353535", /* reverse cursor */
+	"#373533", /* reverse cursor */
 };
 
 

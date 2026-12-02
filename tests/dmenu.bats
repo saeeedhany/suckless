@@ -15,9 +15,9 @@ teardown() {
 }
 
 @test "compiled defaults are the grey theme" {
-  grep -q '\[SchemeNorm\] = { "#93877c", "#282828" }' "$REPO/dmenu/config.def.h"
-  grep -q '\[SchemeSel\] = { "#ccc3b8", "#282828" }' "$REPO/dmenu/config.def.h"
-  grep -q '\[SchemeOut\] = { "#282828", "#c8a46b" }' "$REPO/dmenu/config.def.h"
+  grep -q '\[SchemeNorm\] = { "#93877c", "#2a2826" }' "$REPO/dmenu/config.def.h"
+  grep -q '\[SchemeSel\] = { "#ccc3b8", "#2a2826" }' "$REPO/dmenu/config.def.h"
+  grep -q '\[SchemeOut\] = { "#2a2826", "#c8a46b" }' "$REPO/dmenu/config.def.h"
 }
 
 @test "dmenu takes its background from Xresources" {
@@ -31,7 +31,7 @@ teardown() {
   start_xvfb
   xrdb -remove 2>/dev/null || true
   echo x | "$WORK/dmenu" & DMENU_PID=$!
-  wait_for_pixel 600 44 "#282828"
+  wait_for_pixel 600 44 "#2a2826"
   kill -0 "$DMENU_PID"
 }
 
@@ -40,7 +40,7 @@ pick_with() {
   command -v xdotool >/dev/null || skip "xdotool not installed"
   out="$BATS_TEST_TMPDIR/out"
   printf 'one\ntwo\nthree\n' | "$WORK/dmenu" -l 3 >"$out" & DMENU_PID=$!
-  wait_for_pixel 600 44 "#282828"
+  wait_for_pixel 600 44 "#2a2826"
   sleep 0.2
   xdotool key "$@" Return
   wait "$DMENU_PID" || true
@@ -91,5 +91,5 @@ geometry() {
 }
 
 @test "compiled border default is the grey line2" {
-  grep -q 'bordercolor = "#5a5a5a"' "$REPO/dmenu/config.def.h"
+  grep -q 'bordercolor = "#5e5b56"' "$REPO/dmenu/config.def.h"
 }

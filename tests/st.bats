@@ -19,8 +19,8 @@ teardown() {
 }
 
 @test "compiled palette is the grey theme" {
-  grep -q '"#282828", /\* background \*/\|"#282828",.*background' "$REPO/st/config.def.h"
-  grep -q '"#c77a7a"' "$REPO/st/config.def.h"
+  grep -q '"#2a2826", /\* background \*/\|"#2a2826",.*background' "$REPO/st/config.def.h"
+  grep -q '"#c7807a"' "$REPO/st/config.def.h"
 }
 
 @test "a program sets the clipboard through OSC 52, as nvim and tmux do over ssh" {
@@ -35,9 +35,9 @@ teardown() {
 
 @test "st reloads its background on USR1" {
   start_xvfb
-  printf 'st.background: #282828\n' | xrdb -load
+  printf 'st.background: #2a2826\n' | xrdb -load
   "$WORK/st" -g 80x24+0+0 & ST_PID=$!
-  wait_for_pixel 300 200 '#282828'
+  wait_for_pixel 300 200 '#2a2826'
   printf 'st.background: #e8e6e1\n' | xrdb -merge
   kill -USR1 "$ST_PID"
   wait_for_pixel 300 200 '#e8e6e1'
@@ -46,9 +46,9 @@ teardown() {
 
 @test "repeated USR1 reloads do not leak X connections" {
   start_xvfb
-  printf 'st.background: #282828\n' | xrdb -load
+  printf 'st.background: #2a2826\n' | xrdb -load
   "$WORK/st" -g 80x24+0+0 & ST_PID=$!
-  wait_for_pixel 300 200 '#282828'
+  wait_for_pixel 300 200 '#2a2826'
   before=$(ls -l /proc/$ST_PID/fd | grep -c socket)
   for i in 1 2 3 4; do kill -USR1 "$ST_PID"; sleep 0.3; done
   xsetroot -name x

@@ -28,7 +28,7 @@ start_dwm_note() {
   start_xvfb
   xrdb -load /dev/null
   "$BATS_TEST_TMPDIR/dwm/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
 }
 
 new_window() {
@@ -242,7 +242,7 @@ geometry() { xdotool getwindowgeometry --shell "$1" | grep -E "^$2=" | cut -d= -
 @test "the default background is the black theme's" {
   start_dwm_note
   note & win=$(note_win)
-  wait_for_pixel $(( $(geometry "$win" X) + 3 )) $(( $(geometry "$win" Y) + 3 )) '#222424'
+  wait_for_pixel $(( $(geometry "$win" X) + 3 )) $(( $(geometry "$win" Y) + 3 )) '#262420'
 }
 
 @test "ctrl shift d throws the note into the trash" {
@@ -312,7 +312,7 @@ text_gap() {
     $2 >= 9 && $2 < 26 && $1 > 0 {
       c = tolower($3)
       if (c == "#c2a46a") { if (bar == "" || $1 < bar) bar = $1 }
-      else if (c != "#222424" && c != "#5a5a5a" && c != "#4e4e4e") { if ($1 > txt) txt = $1 }
+      else if (c != "#262420" && c != "#5e5b56" && c != "#514f4b") { if ($1 > txt) txt = $1 }
     }
     END { if (bar == "" || txt == "") print -999; else print bar - txt }'
 }
@@ -323,7 +323,7 @@ text_extent() {
     $2 >= y0 && $2 < y1 && $1 > 0 {
       c = tolower($3)
       if (c == "#c2a46a") { if (bar == "" || $1 < bar) bar = $1 }
-      else if (c != "#222424" && c != "#5a5a5a" && c != "#4e4e4e") {
+      else if (c != "#262420" && c != "#5e5b56" && c != "#514f4b") {
         if (left == "" || $1 < left) left = $1
         if ($1 > right) right = $1
       }
@@ -447,16 +447,16 @@ text_extent() {
   note & win=$(note_win)
   xdotool type "tinted"
   x=$(( $(geometry "$win" X) + 3 )); y=$(( $(geometry "$win" Y) + 3 ))
-  wait_for_pixel "$x" "$y" '#222424'
+  wait_for_pixel "$x" "$y" '#262420'
   xdotool key ctrl+shift+c
-  wait_for_pixel "$x" "$y" '#4a4435'
+  wait_for_pixel "$x" "$y" '#4d4432'
   xdotool key ctrl+shift+c
-  wait_for_pixel "$x" "$y" '#3d4136'
+  wait_for_pixel "$x" "$y" '#404133'
   sleep 0.5
   [ "$(cut -d' ' -f7 "$NOTES_DIR"/.*.pos)" = 2 ]
   xdotool key super+shift+c; sleep 0.5
   note -r; win=$(note_win)
-  wait_for_pixel $(( $(geometry "$win" X) + 3 )) $(( $(geometry "$win" Y) + 3 )) '#3d4136'
+  wait_for_pixel $(( $(geometry "$win" X) + 3 )) $(( $(geometry "$win" Y) + 3 )) '#404133'
 }
 
 @test "the five note colors come from X resources" {
@@ -474,7 +474,7 @@ text_extent() {
   start_dwm_note
   note -r; win=$(note_win)
   [ "$(geometry "$win" X)" -eq 100 ]
-  wait_for_pixel 103 103 '#222424'
+  wait_for_pixel 103 103 '#262420'
 }
 
 start_two_monitors() {
@@ -484,7 +484,7 @@ start_two_monitors() {
   xrandr --setmonitor right 800/200x600/150+800+0 none >/dev/null
   xrdb -load /dev/null
   "$BATS_TEST_TMPDIR/dwm/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#282828'
+  wait_for_pixel 400 5 '#2a2826'
 }
 
 fake_dmenu() {
@@ -604,7 +604,7 @@ two_notes() {
   xdotool type "stuck"
   wait_for_pixel "$x" "$y" '#c2a46a'
   chmod 700 "$NOTES_DIR"
-  wait_for_pixel "$x" "$y" '#222424'
+  wait_for_pixel "$x" "$y" '#262420'
 }
 
 @test "an empty line after an arabic line keeps the cursor on the right" {
@@ -780,7 +780,7 @@ two_notes() {
   xdotool type "hello world"; xdotool key Escape; xdotool type "0vll"
   wait_for_pixel "$x" "$y" '#c8c5bf'
   xdotool key Escape
-  wait_for_pixel "$x" "$y" '#222424'
+  wait_for_pixel "$x" "$y" '#262420'
 }
 
 @test "v then y copies the selection to the clipboard" {
@@ -810,7 +810,7 @@ two_notes() {
   xdotool type "سلام"; xdotool key Escape
   setxkbmap -layout us,ara
   xdotool key 0 l
-  wait_for_pixel "$x" "$y" '#222424'
+  wait_for_pixel "$x" "$y" '#262420'
   read -r bar left right < <(text_extent "$win")
   [ "$bar" -gt 0 ]
   [ "$bar" -lt $(( $(geometry "$win" WIDTH) - 16 )) ]
@@ -824,5 +824,5 @@ two_notes() {
   xdotool type "سلام"; xdotool key Escape
   setxkbmap -layout us,ara
   xdotool key 0 l v l h
-  wait_for_pixel "$x" "$y" '#222424'
+  wait_for_pixel "$x" "$y" '#262420'
 }

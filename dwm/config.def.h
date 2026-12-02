@@ -11,15 +11,15 @@ static const char dmenufont[]       = "monospace:size=10";
 /* colors: compiled defaults are the grey theme; dwm.<name> in Xresources
  * overrides them (dots: theme <name>); SIGHUP reloads them in place */
 #define COLORLEN 32
-static char normbgcolor[COLORLEN]     = "#282828";
-static char normbordercolor[COLORLEN] = "#4e4e4e";
+static char normbgcolor[COLORLEN]     = "#2a2826";
+static char normbordercolor[COLORLEN] = "#514f4b";
 static char normfgcolor[COLORLEN]     = "#93877c";
-static char selbgcolor[COLORLEN]      = "#282828";
-static char selbordercolor[COLORLEN]  = "#5a5a5a";
+static char selbgcolor[COLORLEN]      = "#2a2826";
+static char selbordercolor[COLORLEN]  = "#5e5b56";
 static char selfgcolor[COLORLEN]      = "#ccc3b8";
 static char accentcolor[COLORLEN]     = "#c8a46b";
-static char redcolor[COLORLEN]        = "#c26a6a";
-static char dimcolor[COLORLEN]        = "#666666";
+static char redcolor[COLORLEN]        = "#c2716a";
+static char dimcolor[COLORLEN]        = "#6a6662";
 
 static char *colors[][3] = {
 	/*               fg           bg           border   */
