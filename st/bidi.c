@@ -202,7 +202,22 @@ numberend(const Glyph *line, int from, int col)
 }
 
 static int
-segment(const Glyph *line, int col, int *from, int *to)
+signend(const Glyph *line, int from, int col)
+{
+	static const Rune signs[] = { '>', '$', '%', 0x203A, 0x276F, 0x279C };
+	int i, edge = from;
+
+	for (i = 0; i < LEN(signs) && line[from].u != signs[i]; i++)
+		;
+	if (i == LEN(signs) || from + 1 >= col || !blank(&line[from+1]))
+		return 0;
+	while (edge > 0 && blank(&line[edge-1]))
+		edge--;
+	return edge == 0 || fence(line, edge - 1, col) ? from + 1 : 0;
+}
+
+static int
+segment(const Glyph *line, int col, int asked, int *from, int *to)
 {
 	int x = *to, last, gap;
 
@@ -211,7 +226,8 @@ segment(const Glyph *line, int col, int *from, int *to)
 	if (x >= col)
 		return 0;
 	*from = x;
-	if ((last = numberend(line, x, col))) {
+	if ((last = numberend(line, x, col)) ||
+	    (asked <= 0 && (last = signend(line, x, col)))) {
 		*to = last;
 		return 1;
 	}
@@ -385,13 +401,13 @@ bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align,
 		return;
 
 	reserve(col);
-	while (segment(line, col, &from, &to) && ++count)
+	while (segment(line, col, asked, &from, &to) && ++count)
 		rtl = arrange(b, line, from, to, asked, from,
 		              from == 0 ? before : 0, to == col ? after : 0);
 	b->rtl = rtl;
 
 	to = 0;
-	if (align && rtl && count == 1 && segment(line, col, &first, &to)) {
+	if (align && rtl && count == 1 && segment(line, col, asked, &first, &to)) {
 		end = to;
 		while (end < col && blank(&line[end]))
 			end++;
