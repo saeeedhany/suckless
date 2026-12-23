@@ -59,12 +59,15 @@ typedef unsigned short ushort;
 
 typedef uint_least32_t Rune;
 
+#define MARKS 3
+
 #define Glyph Glyph_
 typedef struct {
 	Rune u;           /* character code */
 	ushort mode;      /* attribute flags */
 	uint32_t fg;      /* foreground  */
 	uint32_t bg;      /* background  */
+	Rune marks[MARKS];
 } Glyph;
 
 typedef Glyph *Line;
@@ -103,14 +106,14 @@ void selinit(void);
 void selstart(int, int, int);
 void selextend(int, int, int, int);
 int selected(int, int);
+int tologcol(int, int);
+void togglebidi(const Arg *);
 char *getsel(void);
 
 size_t utf8encode(Rune, char *);
 
 void *xmalloc(size_t);
 void *xrealloc(void *, size_t);
-Line bidiline(Line, int);
-Glyph bidiglyph(Line, int, int);
 char *xstrdup(const char *);
 
 /* config.h globals */
@@ -123,6 +126,8 @@ extern int allowaltscreen;
 extern int allowwindowops;
 extern char *termname;
 extern unsigned int tabspaces;
+extern int bidi;
+extern int bidialign;
 extern unsigned int defaultfg;
 extern unsigned int defaultbg;
 extern unsigned int defaultcs;

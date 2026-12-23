@@ -19,6 +19,7 @@
 
 #include "st.h"
 #include "win.h"
+#include "bidi.h"
 
 #if   defined(__linux)
  #include <pty.h>
@@ -51,6 +52,7 @@ enum term_mode {
 	MODE_ECHO        = 1 << 4,
 	MODE_PRINT       = 1 << 5,
 	MODE_UTF8        = 1 << 6,
+	MODE_BIDI        = 1 << 7,
 };
 
 enum cursor_movement {
@@ -116,6 +118,7 @@ typedef struct {
 	Line *line;   /* screen */
 	Line *alt;    /* alternate screen */
 	int *dirty;   /* dirtyness of lines */
+	Bidi *bidi;
 	TCursor c;    /* cursor */
 	int ocx;      /* old cursor col */
 	int ocy;      /* old cursor row */
@@ -189,6 +192,7 @@ static void tscrollup(int, int);
 static void tscrolldown(int, int);
 static void tsetattr(const int *, int);
 static void tsetchar(Rune, const Glyph *, int, int);
+static void taddmark(Rune);
 static void tsetdirt(int, int);
 static void tsetscroll(int, int);
 static void tswapscreen(void);
@@ -585,13 +589,13 @@ char *
 getsel(void)
 {
 	char *str, *ptr;
-	int y, bufsize, lastx, linelen;
+	int i, y, bufsize, lastx, linelen;
 	const Glyph *gp, *last;
 
 	if (sel.ob.x == -1)
 		return NULL;
 
-	bufsize = (term.col+1) * (sel.ne.y-sel.nb.y+1) * UTF_SIZ;
+	bufsize = (term.col+1) * (sel.ne.y-sel.nb.y+1) * UTF_SIZ * (1 + MARKS);
 	ptr = str = xmalloc(bufsize);
 
 	/* append every set & selected glyph to the selection */
@@ -617,6 +621,8 @@ getsel(void)
 				continue;
 
 			ptr += utf8encode(gp->u, ptr);
+			for (i = 0; i < MARKS && gp->marks[i]; i++)
+				ptr += utf8encode(gp->marks[i], ptr);
 		}
 
 		/*
@@ -629,7 +635,8 @@ getsel(void)
 		 * FIXME: Fix the computer world.
 		 */
 		if ((y < sel.ne.y || lastx >= linelen) &&
-		    (!(last->mode & ATTR_WRAP) || sel.type == SEL_RECTANGULAR))
+		    (last < term.line[y] || !(last->mode & ATTR_WRAP) ||
+		     sel.type == SEL_RECTANGULAR))
 			*ptr++ = '\n';
 	}
 	*ptr = 0;
@@ -712,19 +719,24 @@ execsh(char *cmd, char **args)
 void
 sigchld(int a)
 {
-	int stat;
+	int stat, olderrno;
 	pid_t p;
 
-	if ((p = waitpid(pid, &stat, WNOHANG)) < 0)
-		die("waiting for pid %hd failed: %s\n", pid, strerror(errno));
+	olderrno = errno;
+	do {
+		p = waitpid(pid, &stat, WNOHANG);
+	} while (p < 0 && errno == EINTR);
 
-	if (pid != p)
+	if (p < 0)
+		_exit(1);
+
+	if (pid != p) {
+		errno = olderrno;
 		return;
+	}
 
-	if (WIFEXITED(stat) && WEXITSTATUS(stat))
-		die("child exited with status %d\n", WEXITSTATUS(stat));
-	else if (WIFSIGNALED(stat))
-		die("child terminated due to signal %d\n", WTERMSIG(stat));
+	if ((WIFEXITED(stat) && WEXITSTATUS(stat)) || WIFSIGNALED(stat))
+		_exit(1);
 	_exit(0);
 }
 
@@ -965,6 +977,9 @@ tsetdirt(int top, int bot)
 {
 	int i;
 
+	if (term.row <= 0)
+		return;
+
 	LIMIT(top, 0, term.row-1);
 	LIMIT(bot, 0, term.row-1);
 
@@ -1023,7 +1038,7 @@ treset(void)
 		term.tabs[i] = 1;
 	term.top = 0;
 	term.bot = term.row - 1;
-	term.mode = MODE_WRAP|MODE_UTF8;
+	term.mode = MODE_WRAP|MODE_UTF8|MODE_BIDI;
 	memset(term.trantbl, CS_USA, sizeof(term.trantbl));
 	term.charset = 0;
 
@@ -1211,13 +1226,36 @@ tsetchar(Rune u, const Glyph *attr, int x, int y)
 			term.line[y][x+1].mode &= ~ATTR_WDUMMY;
 		}
 	} else if (term.line[y][x].mode & ATTR_WDUMMY) {
-		term.line[y][x-1].u = ' ';
-		term.line[y][x-1].mode &= ~ATTR_WIDE;
+		if (x > 0) {
+			term.line[y][x-1].u = ' ';
+			term.line[y][x-1].mode &= ~ATTR_WIDE;
+		}
 	}
 
 	term.dirty[y] = 1;
 	term.line[y][x] = *attr;
 	term.line[y][x].u = u;
+}
+
+void
+taddmark(Rune u)
+{
+	int i, x = term.c.x, y = term.c.y;
+	Glyph *gp;
+
+	if (!(term.c.state & CURSOR_WRAPNEXT) && --x < 0)
+		return;
+	if (x > 0 && term.line[y][x].mode & ATTR_WDUMMY)
+		x--;
+	gp = &term.line[y][x];
+	for (i = 0; i < MARKS && gp->marks[i]; i++)
+		;
+	if (i == MARKS)
+		return;
+	if (selected(x, y))
+		selclear();
+	gp->marks[i] = u;
+	term.dirty[y] = 1;
 }
 
 void
@@ -1246,6 +1284,7 @@ tclearregion(int x1, int y1, int x2, int y2)
 			gp->bg = term.c.attr.bg;
 			gp->mode = 0;
 			gp->u = ' ';
+			memset(gp->marks, 0, sizeof(gp->marks));
 		}
 	}
 }
@@ -1582,6 +1621,10 @@ tsetmode(int priv, int set, const int *args, int narg)
 				break;
 			case 2:
 				xsetmode(set, MODE_KBDLOCK);
+				break;
+			case 8:
+				MODBIT(term.mode, set, MODE_BIDI);
+				tfulldirt();
 				break;
 			case 4:  /* IRM -- Insertion-replacement */
 				MODBIT(term.mode, set, MODE_INSERT);
@@ -2104,12 +2147,16 @@ tdumpline(int n)
 {
 	char buf[UTF_SIZ];
 	const Glyph *bp, *end;
+	int i;
 
 	bp = &term.line[n][0];
 	end = &bp[MIN(tlinelen(n), term.col) - 1];
 	if (bp != end || bp->u != ' ') {
-		for ( ; bp <= end; ++bp)
+		for ( ; bp <= end; ++bp) {
 			tprinter(buf, utf8encode(bp->u, buf));
+			for (i = 0; i < MARKS && bp->marks[i]; i++)
+				tprinter(buf, utf8encode(bp->marks[i], buf));
+		}
 	}
 	tprinter("\n", 1);
 }
@@ -2358,6 +2405,7 @@ eschandle(uchar ascii)
 		resettitle();
 		xloadcols();
 		xsetmode(0, MODE_HIDE);
+		xsetmode(0, MODE_BRCKTPASTE);
 		break;
 	case '=': /* DECPAM -- Application keypad */
 		xsetmode(1, MODE_APPKEYPAD);
@@ -2489,6 +2537,10 @@ check_control_code:
 		 */
 		return;
 	}
+	if (width == 0) {
+		taddmark(u);
+		return;
+	}
 	if (selected(term.c.x, term.c.y))
 		selclear();
 
@@ -2523,6 +2575,7 @@ check_control_code:
 				gp[2].mode &= ~ATTR_WDUMMY;
 			}
 			gp[1].u = '\0';
+			memset(gp[1].marks, 0, sizeof(gp[1].marks));
 			gp[1].mode = ATTR_WDUMMY;
 		}
 	}
@@ -2603,6 +2656,13 @@ tresize(int col, int row)
 	term.line = xrealloc(term.line, row * sizeof(Line));
 	term.alt  = xrealloc(term.alt,  row * sizeof(Line));
 	term.dirty = xrealloc(term.dirty, row * sizeof(*term.dirty));
+	for (i = row; i < term.row; i++)
+		bidifree(&term.bidi[i]);
+	term.bidi = xrealloc(term.bidi, row * sizeof(*term.bidi));
+	if (row > term.row)
+		memset(term.bidi + term.row, 0, (row - term.row) * sizeof(*term.bidi));
+	for (i = 0; i < row; i++)
+		term.bidi[i].valid = 0;
 	term.tabs = xrealloc(term.tabs, col * sizeof(*term.tabs));
 
 	/* resize each row to new width, zero-pad if needed */
@@ -2656,15 +2716,43 @@ resettitle(void)
 void
 drawregion(int x1, int y1, int x2, int y2)
 {
-	int y;
+	Bidi *b;
+	int y, asked, on = bidi && IS_SET(MODE_BIDI);
 
 	for (y = y1; y < y2; y++) {
-		if (!term.dirty[y])
+		b = &term.bidi[y];
+		asked = -1;
+		if (on && y > 0 && term.line[y-1][term.col-1].mode & ATTR_WRAP)
+			asked = term.bidi[y-1].rtl;
+		if (!term.dirty[y] && b->valid && b->asked == asked)
 			continue;
 
+		if (on)
+			bidilayout(b, term.line[y], term.col, asked,
+			           bidialign && !IS_SET(MODE_ALTSCREEN));
+		else
+			bidiplain(b, term.line[y], term.col);
+		b->valid = 1;
+		b->asked = asked;
 		term.dirty[y] = 0;
-		xdrawline(term.line[y], x1, y, x2);
+		xdrawline(b->vis, x1, y, x2);
 	}
+}
+
+int
+tologcol(int x, int y)
+{
+	if (!BETWEEN(y, 0, term.row-1) || !BETWEEN(x, 0, term.col-1) ||
+	    !term.bidi[y].valid)
+		return x;
+	return term.bidi[y].tolog[x];
+}
+
+void
+togglebidi(const Arg *dummy)
+{
+	bidi = !bidi;
+	redraw();
 }
 
 void
@@ -2678,14 +2766,15 @@ draw(void)
 	/* adjust cursor position */
 	LIMIT(term.ocx, 0, term.col-1);
 	LIMIT(term.ocy, 0, term.row-1);
-	if (term.line[term.ocy][term.ocx].mode & ATTR_WDUMMY)
+	drawregion(0, 0, term.col, term.row);
+	cx = term.bidi[term.c.y].tovis[cx];
+	if (term.ocx > 0 && (term.bidi[term.ocy].vis[term.ocx].mode & ATTR_WDUMMY))
 		term.ocx--;
-	if (term.line[term.c.y][cx].mode & ATTR_WDUMMY)
+	if (cx > 0 && (term.bidi[term.c.y].vis[cx].mode & ATTR_WDUMMY))
 		cx--;
 
-	drawregion(0, 0, term.col, term.row);
-	xdrawcursor(cx, term.c.y, bidiglyph(term.line[term.c.y], term.col, cx),
-			term.ocx, term.ocy, bidiglyph(term.line[term.ocy], term.col, term.ocx));
+	xdrawcursor(cx, term.c.y, term.bidi[term.c.y].vis[cx],
+			term.ocx, term.ocy, term.bidi[term.ocy].vis[term.ocx]);
 	term.ocx = cx;
 	term.ocy = term.c.y;
 	xfinishdraw();

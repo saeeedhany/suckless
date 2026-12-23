@@ -50,8 +50,12 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
   leaks an X connection per reload.
   Arabic, Hebrew and Farsi read correctly: `st/bidi.c` uses FriBidi to put
   right to left runs in visual order and join Arabic letters into their
-  presentation forms, one letter per cell, so the grid never shifts. Lines stay
-  left aligned. The cursor and selection still follow the logical order.
+  presentation forms, one letter per cell, so the grid never shifts. Diacritics
+  are kept and drawn, tables and tmux panes are ordered column by column, and
+  the cursor and mouse selection land on the letter shown. Lines stay left
+  aligned (`bidialign`). `arabicfont` is sized to the main font, and
+  `ctrl shift b` turns the ordering off. Vim and Neovim need `set termbidi`.
+  The same work on plain st is [st-arabic](https://github.com/saeeedhany/st-arabic).
 - **dmenu** the BreadOnPenguins fork (center + xresources), plus a fix for a
   crash when no Xresources are loaded. `ctrl j` and `ctrl k` move down and up
   the list, like `ctrl n` and `ctrl p` (they used to be Return and delete right).

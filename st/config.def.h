@@ -6,6 +6,9 @@
  * font: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
  */
 static char *font = "0xProto Nerd Font:size=10:antialias=true:autohint=true";
+static char *arabicfont = "Kawkab Mono,FreeMono";
+int bidi = 1;
+int bidialign = 0;
 static int borderpx = 2;
 
 /*
@@ -201,6 +204,7 @@ static Shortcut shortcuts[] = {
 	{ TERMMOD,              XK_Y,           selpaste,       {.i =  0} },
 	{ ShiftMask,            XK_Insert,      selpaste,       {.i =  0} },
 	{ TERMMOD,              XK_Num_Lock,    numlock,        {.i =  0} },
+	{ TERMMOD,              XK_B,           togglebidi,     {.i =  0} },
 };
 
 /*
