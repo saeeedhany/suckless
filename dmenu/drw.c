@@ -6,11 +6,12 @@
 #include <X11/Xft/Xft.h>
 
 #include "drw.h"
+#include "arabic.h"
 #include "util.h"
 
 #define UTF_INVALID 0xFFFD
 
-static int
+int
 utf8decode(const char *s_in, long *u, int *err)
 {
 	static const unsigned char lens[] = {
@@ -265,6 +266,8 @@ drw_text(Drw *drw, int x, int y, unsigned int w, unsigned int h, unsigned int lp
 
 	if (!drw || (render && (!drw->scheme || !w)) || !text || !drw->fonts)
 		return 0;
+	if (!drw->visual && arabic_has(text))
+		return arabic_text(drw, x, y, w, h, lpad, text, render ? invert : 0);
 
 	if (!render) {
 		w = invert ? invert : ~invert;

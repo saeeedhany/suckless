@@ -63,6 +63,11 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
   the list, like `ctrl n` and `ctrl p` (they used to be Return and delete right).
   It floats in the top right corner under the bar, with a thin border in
   `dmenu.bordercolor`.
+  Arabic is joined and in the right order (`dmenu/arabic.c`, FriBidi and
+  HarfBuzz), in `arabicfonts` from `config.def.h`. Typing finds a word however
+  it was written: `احمد` finds "أَحْمَد", and the exact spelling comes first. The
+  letters treated as the same come from [yusr](https://github.com/saeeedhany/yusr).
+  In a vertical list the left and right arrows follow Arabic text.
 - **slock** 1.7, built from `config.def.h` like the rest, dropping privileges to
   `nobody` (Arch has no `nogroup`), with its colors read from Xresources
   (`slock.init`, `slock.input`, `slock.failed`) so `theme` recolors it. It

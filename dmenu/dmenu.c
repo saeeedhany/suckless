@@ -18,6 +18,7 @@
 #include <X11/Xresource.h>
 
 #include "drw.h"
+#include "arabic.h"
 #include "util.h"
 
 /* macros */
@@ -30,6 +31,7 @@ enum { SchemeNorm, SchemeSel, SchemeOut, SchemeLast }; /* color schemes */
 
 struct item {
 	char *text;
+	char *key;
 	unsigned int width;
 	struct item *left, *right;
 	int out;
@@ -118,9 +120,12 @@ cleanup(void)
 	XUngrabKeyboard(dpy, CurrentTime);
 	for (i = 0; i < SchemeLast; i++)
 		drw_scm_free(drw, scheme[i], 2);
-	for (i = 0; items && items[i].text; ++i)
+	for (i = 0; items && items[i].text; ++i) {
 		free(items[i].text);
+		free(items[i].key);
+	}
 	free(items);
+	arabic_free();
 	drw_free(drw);
 	XSync(dpy, False);
 	XCloseDisplay(dpy);
@@ -160,7 +165,7 @@ drawitem(struct item *item, int x, int y, int w)
 static void
 drawmenu(void)
 {
-	unsigned int curpos;
+	int curpos;
 	struct item *item;
 	int x = 0, y = 0, w;
 
@@ -176,8 +181,11 @@ drawmenu(void)
 	drw_setscheme(drw, scheme[SchemeNorm]);
 	drw_text(drw, x, 0, w, bh, lrpad / 2, text, 0);
 
-	curpos = TEXTW(text) - TEXTW(&text[cursor]);
-	if ((curpos += lrpad / 2 - 1) < w) {
+	if (arabic_has(text))
+		curpos = arabic_cursor(drw, text, cursor, MAX(w - lrpad / 2, 0));
+	else
+		curpos = TEXTW(text) - TEXTW(&text[cursor]);
+	if (curpos >= 0 && (curpos += lrpad / 2 - 1) < w) {
 		drw_setscheme(drw, scheme[SchemeNorm]);
 		drw_rect(drw, x + curpos, 2, 2, bh - 4, 1, 0);
 	}
@@ -244,36 +252,57 @@ grabkeyboard(void)
 static void
 match(void)
 {
-	static char **tokv = NULL;
+	static char **tokv = NULL, **rawv = NULL;
 	static int tokn = 0;
 
 	char buf[sizeof text], *s;
 	int i, tokc = 0;
 	size_t len, textsize;
-	struct item *item, *lprefix, *lsubstr, *prefixend, *substrend;
+	struct item *item, *lexact, *lprefix, *lsubstr, *exactend, *prefixend, *substrend;
+	char *key = arabic_fold(text);
 
 	strcpy(buf, text);
 	/* separate input text into tokens to be matched individually */
-	for (s = strtok(buf, " "); s; tokv[tokc - 1] = s, s = strtok(NULL, " "))
-		if (++tokc > tokn && !(tokv = realloc(tokv, ++tokn * sizeof *tokv)))
-			die("cannot realloc %zu bytes:", tokn * sizeof *tokv);
+	for (s = strtok(buf, " "); s; s = strtok(NULL, " ")) {
+		if (++tokc > tokn) {
+			tokn++;
+			if (!(tokv = realloc(tokv, tokn * sizeof *tokv)) ||
+			    !(rawv = realloc(rawv, tokn * sizeof *rawv)))
+				die("cannot realloc %zu bytes:", tokn * sizeof *tokv);
+		}
+		rawv[tokc - 1] = s;
+		tokv[tokc - 1] = arabic_fold(s);
+	}
 	len = tokc ? strlen(tokv[0]) : 0;
 
-	matches = lprefix = lsubstr = matchend = prefixend = substrend = NULL;
-	textsize = strlen(text) + 1;
+	matches = lexact = lprefix = lsubstr = matchend = exactend = prefixend = substrend = NULL;
+	textsize = strlen(key) + 1;
 	for (item = items; item && item->text; item++) {
 		for (i = 0; i < tokc; i++)
-			if (!fstrstr(item->text, tokv[i]))
+			if (*tokv[i] ? !fstrstr(item->key, tokv[i]) : !fstrstr(item->text, rawv[i]))
 				break;
 		if (i != tokc) /* not all tokens match */
 			continue;
 		/* exact matches go first, then prefixes, then substrings */
-		if (!tokc || !fstrncmp(text, item->text, textsize))
+		if (!tokc || !strcmp(text, item->text))
 			appenditem(item, &matches, &matchend);
-		else if (!fstrncmp(tokv[0], item->text, len))
+		else if (!fstrncmp(key, item->key, textsize))
+			appenditem(item, &lexact, &exactend);
+		else if (len && !fstrncmp(tokv[0], item->key, len))
 			appenditem(item, &lprefix, &prefixend);
 		else
 			appenditem(item, &lsubstr, &substrend);
+	}
+	for (i = 0; i < tokc; i++)
+		free(tokv[i]);
+	free(key);
+	if (lexact) {
+		if (matches) {
+			matchend->right = lexact;
+			lexact->left = matchend;
+		} else
+			matches = lexact;
+		matchend = exactend;
 	}
 	if (lprefix) {
 		if (matches) {
@@ -353,6 +382,10 @@ keypress(XKeyEvent *ev)
 	case XLookupBoth: /* a KeySym and a string are returned: use keysym */
 		break;
 	}
+
+	if (lines > 0 && (ksym == XK_Left || ksym == XK_KP_Left ||
+	    ksym == XK_Right || ksym == XK_KP_Right) && arabic_rtl(text))
+		ksym = ksym == XK_Left || ksym == XK_KP_Left ? XK_Right : XK_Left;
 
 	if (ev->state & ControlMask) {
 		switch(ksym) {
@@ -574,6 +607,7 @@ readstdin(void)
 			line[len - 1] = '\0';
 		if (!(items[i].text = strdup(line)))
 			die("strdup:");
+		items[i].key = arabic_fold(line);
 		items[i].width = TEXTW(line);
 
 		items[i].out = 0;
@@ -870,6 +904,7 @@ main(int argc, char *argv[])
 	if (!drw_fontset_create(drw, (const char**)fonts, LENGTH(fonts)))
 		die("no fonts could be loaded.");
 
+	arabic_setup(arabicfonts, LENGTH(arabicfonts), arabicscale, arabicthicken);
 	free(fonts[0]);
 	lrpad = drw->fonts->h;
 

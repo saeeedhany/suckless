@@ -24,7 +24,10 @@ typedef struct {
 	GC gc;
 	Clr *scheme;
 	Fnt *fonts;
+	int visual;
 } Drw;
+
+int utf8decode(const char *s_in, long *u, int *err);
 
 /* Drawable abstraction */
 Drw *drw_create(Display *dpy, int screen, Window win, unsigned int w, unsigned int h);

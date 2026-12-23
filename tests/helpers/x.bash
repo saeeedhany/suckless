@@ -4,7 +4,7 @@
 start_xvfb() {
   command -v Xvfb >/dev/null || skip "Xvfb not installed (pacman -S xorg-server-xvfb)"
   export DISPLAY=:99
-  Xvfb :99 -screen 0 800x600x24 -nolisten tcp -noreset >/dev/null 2>&1 &
+  Xvfb :99 -screen 0 800x600x24 -extension RANDR -nolisten tcp -noreset >/dev/null 2>&1 &
   XVFB_PID=$!
   local i
   for i in $(seq 50); do xdpyinfo >/dev/null 2>&1 && return 0; sleep 0.1; done

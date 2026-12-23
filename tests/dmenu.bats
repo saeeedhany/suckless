@@ -93,3 +93,60 @@ geometry() {
 @test "compiled border default is the grey line2" {
   grep -q 'bordercolor = "#5e5b56"' "$REPO/dmenu/config.def.h"
 }
+
+choose() {
+  start_xvfb
+  command -v xdotool >/dev/null || skip "xdotool not installed"
+  out="$BATS_TEST_TMPDIR/out"
+  local typed="$1"
+  shift
+  printf 'plain\nتقرير أَحْمَد.pdf\nالمكتبة\nإحمد\nاحمد\nسنة ٢٠٠٤\n' | "$WORK/dmenu" "$@" >"$out" & DMENU_PID=$!
+  wait_for_pixel 400 44 "#2a2826"
+  sleep 0.3
+  xdotool key shift
+  xdotool type --delay 60 "$typed"
+}
+
+finish() {
+  xdotool key --delay 60 "$@"
+  wait "$DMENU_PID" || true
+  picked=$(cat "$out")
+}
+
+@test "arabic is found however it was written, and printed as it was" {
+  choose "المكتبه" -l 6
+  finish Return
+  [ "$picked" = "المكتبة" ]
+}
+
+@test "the exact spelling comes before the others" {
+  choose "احمد" -l 6
+  finish Return
+  [ "$picked" = "احمد" ]
+}
+
+@test "other spellings follow, then names that only contain the word" {
+  choose "احمد" -l 6
+  finish Down Down Return
+  [ "$picked" = "تقرير أَحْمَد.pdf" ]
+}
+
+@test "western digits find arabic ones" {
+  choose "2004" -l 6
+  finish Return
+  [ "$picked" = "سنة ٢٠٠٤" ]
+}
+
+@test "in arabic the right arrow goes back over the text" {
+  choose "سلم" -l 6
+  xdotool key --delay 60 Right
+  xdotool type --delay 60 "ا"
+  finish shift+Return
+  [ "$picked" = "سلام" ]
+}
+
+@test "on one line the right arrow still chooses the next item" {
+  choose "احمد"
+  finish Right Return
+  [ "$picked" = "إحمد" ]
+}

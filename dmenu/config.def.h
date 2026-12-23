@@ -11,6 +11,9 @@ static const char *bordercolor = "#5e5b56";
 static const char *fonts[] = {
 	"0xProto Nerd Font:size=10", "monospace:size=11"
 };
+static const char *arabicfonts[] = { "Kawkab Mono", "DejaVu Sans Mono", "monospace" };
+static double arabicscale = 0.92;
+static double arabicthicken = 20;
 static const char *prompt      = NULL;      /* -p  option; prompt to the left of input field */
 /* grey theme (dots); dmenu.* in Xresources overrides */
 static const char *colors[SchemeLast][2] = {
