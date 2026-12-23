@@ -8,6 +8,7 @@
 
 #define GAP 3
 #define JOINSRIGHT 0x062F
+#define JOINSBOTH 0x0628
 
 static FriBidiChar *str;
 static FriBidiCharType *types;
@@ -122,12 +123,12 @@ reserve(int n)
 	if (n <= cap)
 		return;
 	cap = n;
-	str = xrealloc(str, cap * (1 + MARKS) * sizeof(*str));
-	types = xrealloc(types, cap * (1 + MARKS) * sizeof(*types));
-	brackets = xrealloc(brackets, cap * (1 + MARKS) * sizeof(*brackets));
-	levels = xrealloc(levels, cap * (1 + MARKS) * sizeof(*levels));
-	props = xrealloc(props, cap * (1 + MARKS) * sizeof(*props));
-	cellof = xrealloc(cellof, cap * (1 + MARKS) * sizeof(*cellof));
+	str = xrealloc(str, (cap * (1 + MARKS) + 2) * sizeof(*str));
+	types = xrealloc(types, (cap * (1 + MARKS) + 2) * sizeof(*types));
+	brackets = xrealloc(brackets, (cap * (1 + MARKS) + 2) * sizeof(*brackets));
+	levels = xrealloc(levels, (cap * (1 + MARKS) + 2) * sizeof(*levels));
+	props = xrealloc(props, (cap * (1 + MARKS) + 2) * sizeof(*props));
+	cellof = xrealloc(cellof, (cap * (1 + MARKS) + 2) * sizeof(*cellof));
 	celllevel = xrealloc(celllevel, cap * sizeof(*celllevel));
 	order = xrealloc(order, cap * sizeof(*order));
 }
@@ -198,6 +199,15 @@ segment(const Glyph *line, int col, int *from, int *to)
 	return 1;
 }
 
+static Rune
+neighbor(Rune u)
+{
+	u = letterof(u);
+	if (islamalef(u) || BETWEEN(u, 0x0622, 0x0627))
+		return u == 0x0626 ? JOINSBOTH : JOINSRIGHT;
+	return u == 0x0644 ? JOINSBOTH : u;
+}
+
 static int
 isname(const Glyph *line, int from, int to)
 {
@@ -224,7 +234,8 @@ addmarks(Glyph *to, const Glyph *from)
 }
 
 static int
-arrange(Bidi *b, const Glyph *line, int from, int to, int asked, int left)
+arrange(Bidi *b, const Glyph *line, int from, int to, int asked, int left,
+        Rune before, Rune after)
 {
 	FriBidiParType par = asked < 0 ? FRIBIDI_PAR_WLTR :
 	                     asked ? FRIBIDI_PAR_RTL : FRIBIDI_PAR_LTR;
@@ -232,6 +243,10 @@ arrange(Bidi *b, const Glyph *line, int from, int to, int asked, int left)
 
 	if (asked < 0 && isname(line, from, to))
 		par = FRIBIDI_PAR_LTR;
+	if (before) {
+		cellof[n] = -1;
+		str[n++] = neighbor(before);
+	}
 	for (x = from; x < to; x++) {
 		celllevel[x-from] = 0;
 		order[x-from] = x;
@@ -248,6 +263,11 @@ arrange(Bidi *b, const Glyph *line, int from, int to, int asked, int left)
 				str[n++] = line[x].marks[k];
 			}
 		}
+	}
+
+	if (after) {
+		cellof[n] = -1;
+		str[n++] = neighbor(after);
 	}
 
 	fribidi_get_bidi_types(str, n, types);
@@ -317,7 +337,8 @@ arrange(Bidi *b, const Glyph *line, int from, int to, int asked, int left)
 }
 
 void
-bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align)
+bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align,
+           Rune before, Rune after)
 {
 	Glyph *vis;
 	int x, from, to = 0, first, end, rtl = 0;
@@ -331,7 +352,8 @@ bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align)
 
 	reserve(col);
 	while (segment(line, col, &from, &to))
-		rtl = arrange(b, line, from, to, asked, from);
+		rtl = arrange(b, line, from, to, asked, from,
+		              from == 0 ? before : 0, to == col ? after : 0);
 	b->rtl = rtl;
 
 	to = 0;
@@ -348,7 +370,8 @@ bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align)
 					b->tolog[col-1-x] = x;
 				}
 			}
-			arrange(b, line, first, to, asked, col - to);
+			arrange(b, line, first, to, asked, col - to,
+			        first == 0 ? before : 0, to == col ? after : 0);
 		}
 	}
 

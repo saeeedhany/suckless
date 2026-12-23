@@ -30,7 +30,7 @@ show(Rune *in, int n)
 		line[i].fg = i;
 		line[i].bg = 0;
 	}
-	bidilayout(&b, line, n, -1, 0);
+	bidilayout(&b, line, n, -1, 0, 0, 0);
 	for (i = 0; i < n; i++)
 		moved |= b.tolog[i] != i || b.vis[i].u != line[i].u;
 	printf("%s", moved ? "copy" : "same");
@@ -60,7 +60,7 @@ main(void)
 		line[i].fg = i;
 		line[i].bg = 0;
 	}
-	bidilayout(&b, line, LEN(lead), -1, 0);
+	bidilayout(&b, line, LEN(lead), -1, 0, 0, 0);
 	g = b.vis[b.tovis[0]];
 	printf("glyph %04x:%u\n", (unsigned)g.u, g.fg);
 	return 0;

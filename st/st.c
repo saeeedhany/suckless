@@ -2723,23 +2723,41 @@ void
 drawregion(int x1, int y1, int x2, int y2)
 {
 	Bidi *b;
-	int y, asked, on = bidi && IS_SET(MODE_BIDI);
+	const Glyph *last;
+	Rune before, after;
+	int i, y, asked, on = bidi && IS_SET(MODE_BIDI);
 
 	for (y = y1; y < y2; y++) {
 		b = &term.bidi[y];
 		asked = -1;
-		if (on && y > 0 && term.line[y-1][term.col-1].mode & ATTR_WRAP)
-			asked = term.bidi[y-1].rtl;
-		if (!term.dirty[y] && b->valid && b->asked == asked)
+		before = after = 0;
+		if (on && y > 0) {
+			last = &term.line[y-1][term.col-1];
+			if (last->mode & ATTR_WRAP)
+				asked = term.bidi[y-1].rtl;
+			before = isarabic(last->u) ? last->u : 0;
+			for (i = 0; i < MARKS; i++) {
+				if (last->marks[i] == 0x200C)
+					before = 0;
+			}
+		}
+		if (on && y + 1 < term.row &&
+		    isarabic(term.line[y+1][0].u))
+			after = term.line[y+1][0].u;
+		if (!term.dirty[y] && b->valid && b->asked == asked &&
+		    b->before == before && b->after == after)
 			continue;
 
 		if (on)
 			bidilayout(b, term.line[y], term.col, asked,
-			           bidialign && !IS_SET(MODE_ALTSCREEN));
+			           bidialign && !IS_SET(MODE_ALTSCREEN),
+			           before, after);
 		else
 			bidiplain(b, term.line[y], term.col);
 		b->valid = 1;
 		b->asked = asked;
+		b->before = before;
+		b->after = after;
 		term.dirty[y] = 0;
 		xdrawline(b->vis, x1, y, x2);
 	}
