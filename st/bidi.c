@@ -205,15 +205,19 @@ static int
 signend(const Glyph *line, int from, int col)
 {
 	static const Rune signs[] = { '>', '$', '%', 0x203A, 0x276F, 0x279C };
-	int i, edge = from;
+	int i, end = from + 1, edge = from;
 
 	for (i = 0; i < LEN(signs) && line[from].u != signs[i]; i++)
 		;
-	if (i == LEN(signs) || from + 1 >= col || !blank(&line[from+1]))
+	if (i == LEN(signs) || end >= col)
+		return 0;
+	if (line[end].u == 0x00A0)
+		end++;
+	else if (!blank(&line[end]))
 		return 0;
 	while (edge > 0 && blank(&line[edge-1]))
 		edge--;
-	return edge == 0 || fence(line, edge - 1, col) ? from + 1 : 0;
+	return edge == 0 || fence(line, edge - 1, col) ? end : 0;
 }
 
 static int
