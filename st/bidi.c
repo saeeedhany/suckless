@@ -175,6 +175,33 @@ fence(const Glyph *line, int x, int col)
 }
 
 static int
+isdigitcell(const Glyph *g)
+{
+	return BETWEEN(g->u, '0', '9') || BETWEEN(g->u, 0x0660, 0x0669) ||
+	       BETWEEN(g->u, 0x06F0, 0x06F9);
+}
+
+static int
+numberend(const Glyph *line, int from, int col)
+{
+	int end = from, next, edge = from;
+
+	while (end < col && isdigitcell(&line[end]))
+		end++;
+	for (next = end; next < col && blank(&line[next]); next++)
+		;
+	while (edge > 0 && blank(&line[edge-1]))
+		edge--;
+	if (end == from || next == end || next == col ||
+	    (edge > 0 && !fence(line, edge - 1, col)))
+		return 0;
+	if (edge < from || line[from].fg != line[next].fg ||
+	    line[from].bg != line[next].bg)
+		return end;
+	return 0;
+}
+
+static int
 segment(const Glyph *line, int col, int *from, int *to)
 {
 	int x = *to, last, gap;
@@ -184,6 +211,10 @@ segment(const Glyph *line, int col, int *from, int *to)
 	if (x >= col)
 		return 0;
 	*from = x;
+	if ((last = numberend(line, x, col))) {
+		*to = last;
+		return 1;
+	}
 	for (last = x, gap = 0; x < col; x++) {
 		if (fence(line, x, col))
 			break;
@@ -213,6 +244,9 @@ isname(const Glyph *line, int from, int to)
 {
 	int x, latin = 0;
 
+	if (from == 0 && to > 1 && isarabic(line[1].u) &&
+	    (line[0].u == '/' || line[0].u == '?' || line[0].u == ':'))
+		return 1;
 	for (x = from; x < to; x++) {
 		if (blank(&line[x]))
 			return 0;
@@ -341,7 +375,7 @@ bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align,
            Rune before, Rune after)
 {
 	Glyph *vis;
-	int x, from, to = 0, first, end, rtl = 0;
+	int x, from, to = 0, first, end, rtl = 0, count = 0;
 
 	bidiplain(b, line, col);
 	b->rtl = asked > 0;
@@ -351,13 +385,13 @@ bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align,
 		return;
 
 	reserve(col);
-	while (segment(line, col, &from, &to))
+	while (segment(line, col, &from, &to) && ++count)
 		rtl = arrange(b, line, from, to, asked, from,
 		              from == 0 ? before : 0, to == col ? after : 0);
 	b->rtl = rtl;
 
 	to = 0;
-	if (align && rtl && segment(line, col, &first, &to)) {
+	if (align && rtl && count == 1 && segment(line, col, &first, &to)) {
 		end = to;
 		while (end < col && blank(&line[end]))
 			end++;
