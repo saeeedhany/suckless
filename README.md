@@ -57,7 +57,7 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
   thickened below `arabicthicken` pixels, and
   `ctrl shift b` turns the ordering off. Vim and Neovim need
   no setting.
-  The same work on plain st is [st-arabic](https://github.com/saeeedhany/st-arabic).
+  The same work on plain st is [st-arabic](https://github.com/bilarabiya/st-arabic).
 - **dmenu** the BreadOnPenguins fork (center + xresources), plus a fix for a
   crash when no Xresources are loaded. `ctrl j` and `ctrl k` move down and up
   the list, like `ctrl n` and `ctrl p` (they used to be Return and delete right).
@@ -66,7 +66,7 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
   Arabic is joined and in the right order (`dmenu/arabic.c`, FriBidi and
   HarfBuzz), in `arabicfonts` from `config.def.h`. Typing finds a word however
   it was written: `احمد` finds "أَحْمَد", and the exact spelling comes first. The
-  letters treated as the same come from [yusr](https://github.com/saeeedhany/yusr).
+  letters treated as the same come from [yusr](https://github.com/bilarabiya/yusr).
   In a vertical list the left and right arrows follow Arabic text.
 - **slock** 1.7, built from `config.def.h` like the rest, dropping privileges to
   `nobody` (Arch has no `nogroup`), with its colors read from Xresources
