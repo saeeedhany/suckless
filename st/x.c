@@ -1110,6 +1110,8 @@ xloadarabic(int bold, double stretch)
 		FcPatternAddDouble(pattern, FC_PIXEL_SIZE, size);
 		FcPatternAddInteger(pattern, FC_WEIGHT,
 				bold ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
+		if (usedfontsize < arabicthicken)
+			FcPatternAddBool(pattern, FC_EMBOLDEN, 1);
 		FcConfigSubstitute(NULL, pattern, FcMatchPattern);
 		XftDefaultSubstitute(xw.dpy, xw.scr, pattern);
 		match = FcFontMatch(NULL, pattern, &result);

@@ -7,6 +7,7 @@
  */
 static char *font = "0xProto Nerd Font:size=10:antialias=true:autohint=true";
 static char *arabicfont = "Kawkab Mono,FreeMono";
+static double arabicthicken = 20;
 int bidi = 1;
 int bidialign = 0;
 static int borderpx = 2;

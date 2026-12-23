@@ -53,7 +53,8 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
   presentation forms, one letter per cell, so the grid never shifts. Diacritics
   are kept and drawn, tables and tmux panes are ordered column by column, and
   the cursor and mouse selection land on the letter shown. Lines stay left
-  aligned (`bidialign`). `arabicfont` is sized to the main font, and
+  aligned (`bidialign`). `arabicfont` is sized to the main font and
+  thickened below `arabicthicken` pixels, and
   `ctrl shift b` turns the ordering off. Vim and Neovim need `set termbidi`.
   The same work on plain st is [st-arabic](https://github.com/saeeedhany/st-arabic).
 - **dmenu** the BreadOnPenguins fork (center + xresources), plus a fix for a
