@@ -202,22 +202,41 @@ numberend(const Glyph *line, int from, int col)
 }
 
 static int
+issign(Rune u, int strong)
+{
+	static const Rune signs[] = { 0x276F, 0x279C, 0x203A, '>', '$', '%' };
+	int i, n = strong ? 2 : LEN(signs);
+
+	for (i = 0; i < n; i++)
+		if (u == signs[i])
+			return 1;
+	return 0;
+}
+
+static int
 signend(const Glyph *line, int from, int col)
 {
-	static const Rune signs[] = { '>', '$', '%', 0x203A, 0x276F, 0x279C };
-	int i, end = from + 1, edge = from;
+	int x, gap = 0, edge = from;
 
-	for (i = 0; i < LEN(signs) && line[from].u != signs[i]; i++)
-		;
-	if (i == LEN(signs) || end >= col)
-		return 0;
-	if (line[end].u == 0x00A0)
-		end++;
-	else if (!blank(&line[end]))
-		return 0;
 	while (edge > 0 && blank(&line[edge-1]))
 		edge--;
-	return edge == 0 || fence(line, edge - 1, col) ? end : 0;
+	if ((edge > 0 && !fence(line, edge - 1, col)) || isrtl(line[from].u))
+		return 0;
+	for (x = from; x + 1 < col && gap < GAP && !fence(line, x, col); x++) {
+		if (blank(&line[x])) {
+			gap++;
+			continue;
+		}
+		if ((x == from || gap) &&
+		    issign(line[x].u, x > from && line[from].u != '~')) {
+			if (line[x+1].u == 0x00A0)
+				return x + 2;
+			if (blank(&line[x+1]))
+				return x + 1;
+		}
+		gap = 0;
+	}
+	return 0;
 }
 
 static int
@@ -288,14 +307,14 @@ addmarks(Glyph *to, const Glyph *from)
 }
 
 static int
-arrange(Bidi *b, const Glyph *line, int from, int to, int asked, int left,
+arrange(Bidi *b, const Glyph *line, int col, int from, int to, int asked, int left,
         Rune before, Rune after)
 {
 	FriBidiParType par = asked < 0 ? FRIBIDI_PAR_WLTR :
 	                     asked ? FRIBIDI_PAR_RTL : FRIBIDI_PAR_LTR;
 	int i, j, k, n = 0, x, len = to - from, top = 0, prev = -1;
 
-	if (asked < 0 && isname(line, from, to))
+	if (asked < 0 && (isname(line, from, to) || signend(line, from, col) == to))
 		par = FRIBIDI_PAR_LTR;
 	if (before) {
 		cellof[n] = -1;
@@ -406,7 +425,7 @@ bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align,
 
 	reserve(col);
 	while (segment(line, col, asked, &from, &to) && ++count)
-		rtl = arrange(b, line, from, to, asked, from,
+		rtl = arrange(b, line, col, from, to, asked, from,
 		              from == 0 ? before : 0, to == col ? after : 0);
 	b->rtl = rtl;
 
@@ -424,7 +443,7 @@ bidilayout(Bidi *b, const Glyph *line, int col, int asked, int align,
 					b->tolog[col-1-x] = x;
 				}
 			}
-			arrange(b, line, first, to, asked, col - to,
+			arrange(b, line, col, first, to, asked, col - to,
 			        first == 0 ? before : 0, to == col ? after : 0);
 		}
 	}

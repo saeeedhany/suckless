@@ -1370,6 +1370,25 @@ xplacemark(XftGlyphFontSpec *spec, Rune u, XftFont *font, const XGlyphInfo *base
 	return 1;
 }
 
+static FT_UInt
+arabicindex(XftFont *f, Rune u)
+{
+	static const char *names[][2] = {
+		{ "uni0649.init", "uni066E.init" },
+		{ "uni0649.medi", "uni066E.medi" },
+	};
+	FT_UInt idx = XftCharIndex(xw.dpy, f, u);
+	FT_Face face;
+	int i;
+
+	if (idx || !BETWEEN(u, 0xFBE8, 0xFBE9) || !(face = XftLockFace(f)))
+		return idx;
+	for (i = 0; i < 2 && !idx; i++)
+		idx = FT_Get_Name_Index(face, names[u-0xFBE8][i]);
+	XftUnlockFace(f);
+	return idx;
+}
+
 int
 xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x, int y)
 {
@@ -1419,7 +1438,7 @@ xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x
 		first = numspecs;
 		arabic = mode & ATTR_BOLD && dc.barabic ? dc.barabic : dc.arabic;
 		if (arabic && isarabic(rune) &&
-		    (glyphidx = XftCharIndex(xw.dpy, arabic, rune))) {
+		    (glyphidx = arabicindex(arabic, rune))) {
 			shift = 0;
 			if (mode & ATTR_WIDE && BETWEEN(rune, 0xFEF5, 0xFEFC)) {
 				if (rune & 1) {
@@ -2018,11 +2037,33 @@ kmap(KeySym k, uint state)
 	return NULL;
 }
 
+static int
+isarabickey(KeySym k)
+{
+	return BETWEEN(k, 0x05AC, 0x05F2) ||
+	       (k > 0x01000000 && isarabic(k - 0x01000000));
+}
+
+static KeySym
+latinkey(XKeyEvent *e)
+{
+	KeySym k;
+	int group;
+
+	for (group = 0; group < 4; group++) {
+		k = XkbKeycodeToKeysym(xw.dpy, e->keycode, group,
+				!!(e->state & ShiftMask));
+		if (BETWEEN(k, 0x20, 0x7E))
+			return k;
+	}
+	return NoSymbol;
+}
+
 void
 kpress(XEvent *ev)
 {
 	XKeyEvent *e = &ev->xkey;
-	KeySym ksym = NoSymbol;
+	KeySym ksym = NoSymbol, latin;
 	char buf[64], *customkey;
 	int len;
 	Rune c;
@@ -2038,6 +2079,14 @@ kpress(XEvent *ev)
 			return;
 	} else {
 		len = XLookupString(e, buf, sizeof buf, &ksym, NULL);
+	}
+	if (e->state & (Mod1Mask | ControlMask) && isarabickey(ksym) &&
+	    (latin = latinkey(e))) {
+		ksym = latin;
+		if (!(e->state & ControlMask)) {
+			buf[0] = latin;
+			len = 1;
+		}
 	}
 	/* 1. shortcuts */
 	for (bp = shortcuts; bp < shortcuts + LEN(shortcuts); bp++) {
