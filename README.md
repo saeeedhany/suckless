@@ -55,7 +55,8 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
   the cursor and mouse selection land on the letter shown. Lines stay left
   aligned (`bidialign`). `arabicfont` is sized to the main font and
   thickened below `arabicthicken` pixels, and
-  `ctrl shift b` turns the ordering off. Vim and Neovim need `set termbidi`.
+  `ctrl shift b` turns the ordering off. Vim and Neovim need
+  no setting.
   The same work on plain st is [st-arabic](https://github.com/saeeedhany/st-arabic).
 - **dmenu** the BreadOnPenguins fork (center + xresources), plus a fix for a
   crash when no Xresources are loaded. `ctrl j` and `ctrl k` move down and up

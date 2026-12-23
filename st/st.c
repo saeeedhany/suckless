@@ -589,13 +589,14 @@ char *
 getsel(void)
 {
 	char *str, *ptr;
-	int i, y, bufsize, lastx, linelen;
+	int i, n, y, bufsize, lastx, linelen;
+	Rune letters[2];
 	const Glyph *gp, *last;
 
 	if (sel.ob.x == -1)
 		return NULL;
 
-	bufsize = (term.col+1) * (sel.ne.y-sel.nb.y+1) * UTF_SIZ * (1 + MARKS);
+	bufsize = (term.col+1) * (sel.ne.y-sel.nb.y+1) * UTF_SIZ * (2 + MARKS);
 	ptr = str = xmalloc(bufsize);
 
 	/* append every set & selected glyph to the selection */
@@ -620,7 +621,12 @@ getsel(void)
 			if (gp->mode & ATTR_WDUMMY)
 				continue;
 
-			ptr += utf8encode(gp->u, ptr);
+			n = 1;
+			letters[0] = gp->u;
+			if (bidi && IS_SET(MODE_BIDI))
+				n = lettersof(gp->u, letters);
+			for (i = 0; i < n; i++)
+				ptr += utf8encode(letters[i], ptr);
 			for (i = 0; i < MARKS && gp->marks[i]; i++)
 				ptr += utf8encode(gp->marks[i], ptr);
 		}

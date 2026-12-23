@@ -10,6 +10,7 @@ typedef struct {
 
 int isarabic(Rune);
 int ishidden(Rune);
+int lettersof(Rune, Rune *);
 void bidilayout(Bidi *, const Glyph *, int, int, int);
 void bidiplain(Bidi *, const Glyph *, int);
 void bidifree(Bidi *);

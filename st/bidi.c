@@ -7,6 +7,7 @@
 #include "bidi.h"
 
 #define GAP 3
+#define JOINSRIGHT 0x062F
 
 static FriBidiChar *str;
 static FriBidiCharType *types;
@@ -30,6 +31,75 @@ ishidden(Rune u)
 	return BETWEEN(u, 0x200B, 0x200F) || BETWEEN(u, 0x202A, 0x202E) ||
 	       BETWEEN(u, 0x2060, 0x206F) || BETWEEN(u, 0xFE00, 0xFE0F) ||
 	       BETWEEN(u, 0xE0100, 0xE01EF) || u == 0x061C || u == 0xFEFF;
+}
+
+static const struct {
+	Rune from, letter;
+} forms[] = {
+	{ 0xFB50, 0x0671 }, { 0xFB52, 0x067B }, { 0xFB56, 0x067E },
+	{ 0xFB5A, 0x0680 }, { 0xFB5E, 0x067A }, { 0xFB62, 0x067F },
+	{ 0xFB66, 0x0679 }, { 0xFB6A, 0x06A4 }, { 0xFB6E, 0x06A6 },
+	{ 0xFB72, 0x0684 }, { 0xFB76, 0x0683 }, { 0xFB7A, 0x0686 },
+	{ 0xFB7E, 0x0687 }, { 0xFB82, 0x068D }, { 0xFB84, 0x068C },
+	{ 0xFB86, 0x068E }, { 0xFB88, 0x0688 }, { 0xFB8A, 0x0698 },
+	{ 0xFB8C, 0x0691 }, { 0xFB8E, 0x06A9 }, { 0xFB92, 0x06AF },
+	{ 0xFB96, 0x06B3 }, { 0xFB9A, 0x06B1 }, { 0xFB9E, 0x06BA },
+	{ 0xFBA0, 0x06BB }, { 0xFBA4, 0x06C0 }, { 0xFBA6, 0x06C1 },
+	{ 0xFBAA, 0x06BE }, { 0xFBAE, 0x06D2 }, { 0xFBB0, 0x06D3 },
+	{ 0xFBB2, 0x0000 }, { 0xFBD3, 0x06AD }, { 0xFBD7, 0x06C7 },
+	{ 0xFBD9, 0x06C6 }, { 0xFBDB, 0x06C8 }, { 0xFBDD, 0x0000 },
+	{ 0xFBDE, 0x06CB }, { 0xFBE0, 0x06C5 }, { 0xFBE2, 0x06C9 },
+	{ 0xFBE4, 0x06D0 }, { 0xFBE8, 0x0649 }, { 0xFBEA, 0x0000 },
+	{ 0xFBFC, 0x06CC }, { 0xFC00, 0x0000 }, { 0xFE80, 0x0621 },
+	{ 0xFE81, 0x0622 }, { 0xFE83, 0x0623 }, { 0xFE85, 0x0624 },
+	{ 0xFE87, 0x0625 }, { 0xFE89, 0x0626 }, { 0xFE8D, 0x0627 },
+	{ 0xFE8F, 0x0628 }, { 0xFE93, 0x0629 }, { 0xFE95, 0x062A },
+	{ 0xFE99, 0x062B }, { 0xFE9D, 0x062C }, { 0xFEA1, 0x062D },
+	{ 0xFEA5, 0x062E }, { 0xFEA9, 0x062F }, { 0xFEAB, 0x0630 },
+	{ 0xFEAD, 0x0631 }, { 0xFEAF, 0x0632 }, { 0xFEB1, 0x0633 },
+	{ 0xFEB5, 0x0634 }, { 0xFEB9, 0x0635 }, { 0xFEBD, 0x0636 },
+	{ 0xFEC1, 0x0637 }, { 0xFEC5, 0x0638 }, { 0xFEC9, 0x0639 },
+	{ 0xFECD, 0x063A }, { 0xFED1, 0x0641 }, { 0xFED5, 0x0642 },
+	{ 0xFED9, 0x0643 }, { 0xFEDD, 0x0644 }, { 0xFEE1, 0x0645 },
+	{ 0xFEE5, 0x0646 }, { 0xFEE9, 0x0647 }, { 0xFEED, 0x0648 },
+	{ 0xFEEF, 0x0649 }, { 0xFEF1, 0x064A }, { 0xFEF5, 0x0000 },
+};
+
+static int
+islamalef(Rune u)
+{
+	return BETWEEN(u, 0xFEF5, 0xFEFC);
+}
+
+static Rune
+letterof(Rune u)
+{
+	int low = 0, high = LEN(forms) - 1, mid;
+
+	if (u < forms[0].from || u >= forms[high].from)
+		return u;
+	while (low < high) {
+		mid = (low + high + 1) / 2;
+		if (forms[mid].from <= u)
+			low = mid;
+		else
+			high = mid - 1;
+	}
+	return forms[low].letter ? forms[low].letter : u;
+}
+
+int
+lettersof(Rune u, Rune *out)
+{
+	static const Rune alef[] = { 0x0622, 0x0623, 0x0625, 0x0627 };
+
+	if (!islamalef(u)) {
+		out[0] = letterof(u);
+		return 1;
+	}
+	out[0] = 0x0644;
+	out[1] = alef[(u - 0xFEF5) / 2];
+	return 2;
 }
 
 static int
@@ -169,7 +239,9 @@ arrange(Bidi *b, const Glyph *line, int from, int to, int asked, int left)
 		if (line[x].mode & ATTR_WDUMMY)
 			continue;
 		cellof[n] = x;
-		str[n++] = line[x].u ? line[x].u : ' ';
+		b->vis[x].u = letterof(line[x].u);
+		str[n++] = islamalef(line[x].u) ? JOINSRIGHT :
+		           line[x].u ? b->vis[x].u : ' ';
 		for (k = 0; k < MARKS && line[x].marks[k]; k++) {
 			if (steers(line[x].marks[k])) {
 				cellof[n] = -1;
@@ -207,6 +279,9 @@ arrange(Bidi *b, const Glyph *line, int from, int to, int asked, int left)
 			b->vis[prev].mode = ATTR_WDUMMY;
 			memset(b->vis[prev].marks, 0, sizeof(b->vis[prev].marks));
 			prev = -1;
+		} else if (islamalef(line[x].u)) {
+			b->vis[x].u = 0xFEF5 + ((line[x].u - 0xFEF5) & ~1) +
+			              !!FRIBIDI_JOIN_SHAPE(props[i]);
 		} else if (levels[i] & 1 && (!isarabic(line[x].u) ||
 		           FRIBIDI_JOIN_SHAPE(props[i]))) {
 			b->vis[x].u = str[i];
