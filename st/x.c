@@ -140,6 +140,7 @@ typedef struct {
 	size_t collen;
 	Font font, bfont, ifont, ibfont;
 	XftFont *arabic, *barabic, *lamalef, *blamalef;
+	int loaded;
 	GC gc;
 } DC;
 
@@ -149,6 +150,8 @@ static void xdrawglyphfontspecs(const XftGlyphFontSpec *, Glyph, int, int, int, 
 static XftFont *xloadarabic(int, double);
 static double xfitheight(FT_Face, double);
 static int xplacemark(XftGlyphFontSpec *, Rune, XftFont *, const XGlyphInfo *, int, int, int *, int *);
+static void xaddink(uchar *, int, int, XftFont *, FT_UInt, int, int);
+static void xfitmark(XftGlyphFontSpec *, int, int, int, int, int, int);
 static void xdrawglyph(Glyph, int, int);
 static void xclear(int, int, int, int);
 static int xgeommasktogravity(int);
@@ -1059,6 +1062,7 @@ xloadfonts(const char *fontstr, double fontsize)
 
 	FcPatternDestroy(pattern);
 
+	dc.loaded++;
 	dc.arabic = xloadarabic(0, 1);
 	dc.barabic = xloadarabic(1, 1);
 	dc.lamalef = xloadarabic(0, 1.7);
@@ -1370,6 +1374,125 @@ xplacemark(XftGlyphFontSpec *spec, Rune u, XftFont *font, const XGlyphInfo *base
 	return 1;
 }
 
+void
+xaddink(uchar *ink, int w, int h, XftFont *font, FT_UInt glyph, int x, int y)
+{
+	FT_Face face;
+	FT_Bitmap *b;
+	int i, j, px, py, value;
+
+	if (!(face = XftLockFace(font)))
+		return;
+	if (!FT_Load_Glyph(face, glyph, FT_LOAD_RENDER)) {
+		b = &face->glyph->bitmap;
+		x += face->glyph->bitmap_left;
+		y -= face->glyph->bitmap_top;
+		for (j = 0; j < (int)b->rows; j++) {
+			for (i = 0; i < (int)b->width; i++) {
+				px = x + i, py = y + j;
+				if (!BETWEEN(px, 0, w-1) || !BETWEEN(py, 0, h-1))
+					continue;
+				if (b->pixel_mode == FT_PIXEL_MODE_GRAY)
+					value = b->buffer[j * b->pitch + i] > 64;
+				else if (b->pixel_mode == FT_PIXEL_MODE_MONO)
+					value = b->buffer[j * b->pitch + i / 8] >> (7 - i % 8) & 1;
+				else
+					value = 0;
+				ink[py * w + px] |= value;
+			}
+		}
+	}
+	XftUnlockFace(font);
+}
+
+void
+xfitmark(XftGlyphFontSpec *specs, int n, int below, int cx, int cy, int w, int h)
+{
+	static struct {
+		XftFont *fonts[MARKS + 3];
+		FT_UInt glyphs[MARKS + 3];
+		int n, fonts_loaded, x, y;
+	} known[1024], *spot;
+	XftGlyphFontSpec *mark = &specs[n-1];
+	XGlyphInfo m;
+	uchar *ink, *shape;
+	uint hash = n;
+	int i, x, y, dx, dy, px, py, left, top, cost, best = INT_MAX;
+
+	XftGlyphExtents(xw.dpy, mark->font, &mark->glyph, 1, &m);
+	left = mark->x - m.x - cx;
+	top = mark->y - m.y - cy;
+	if ((top >= 0 && top + m.height <= h) || m.height > h || m.width > w ||
+	    !m.width || !m.height || n > MARKS + 3)
+		return;
+
+	for (i = 0; i < n; i++)
+		hash = hash * 31 + specs[i].glyph + (specs[i].font == dc.barabic);
+	spot = &known[hash % LEN(known)];
+	for (i = 0; i < n && spot->glyphs[i] == specs[i].glyph &&
+	     spot->fonts[i] == specs[i].font; i++)
+		;
+	if (spot->n == n && i == n && spot->fonts_loaded == dc.loaded) {
+		mark->x = cx + spot->x;
+		mark->y = cy + spot->y;
+		return;
+	}
+
+	ink = xmalloc(w * h);
+	shape = xmalloc(m.width * m.height);
+	memset(ink, 0, w * h);
+	memset(shape, 0, m.width * m.height);
+	for (i = 0; i < n - 1; i++)
+		xaddink(ink, w, h, specs[i].font, specs[i].glyph,
+				specs[i].x - cx, specs[i].y - cy);
+	xaddink(shape, m.width, m.height, mark->font, mark->glyph, m.x, m.y);
+
+	spot->x = mark->x - cx;
+	spot->y = mark->y - cy;
+	for (y = 0; y <= h - m.height; y++) {
+		for (x = 0; x <= w - m.width; x++) {
+			dy = below ? h - m.height - y : y;
+			dx = abs(x - left);
+			cost = 3 * dx + 4 * dy;
+			if (below && y <= specs[0].y - cy)
+				cost += 60 * (specs[0].y - cy + 1 - y);
+			for (i = 0; i < m.width * m.height && cost < best; i++) {
+				if (!shape[i])
+					continue;
+				px = x + i % m.width;
+				py = y + i / m.width;
+				if (ink[py * w + px])
+					cost += 60;
+				if ((px > 0 && ink[py * w + px-1]) ||
+				    (px < w-1 && ink[py * w + px+1]) ||
+				    (py > 0 && ink[(py-1) * w + px]) ||
+				    (py < h-1 && ink[(py+1) * w + px]))
+					cost += 6;
+			}
+			for (px = x; px < x + m.width && cost < best; px++) {
+				for (py = below ? y + m.height : 0;
+				     py < (below ? h : y); py++)
+					cost += 20 * ink[py * w + px];
+			}
+			if (cost < best) {
+				best = cost;
+				spot->x = x + m.x;
+				spot->y = y + m.y;
+			}
+		}
+	}
+	for (i = 0; i < n; i++) {
+		spot->fonts[i] = specs[i].font;
+		spot->glyphs[i] = specs[i].glyph;
+	}
+	spot->n = n;
+	spot->fonts_loaded = dc.loaded;
+	mark->x = cx + spot->x;
+	mark->y = cy + spot->y;
+	free(ink);
+	free(shape);
+}
+
 static FT_UInt
 arabicindex(XftFont *f, Rune u)
 {
@@ -1405,7 +1528,7 @@ xmakeglyphfontspecs(XftGlyphFontSpec *specs, const Glyph *glyphs, int len, int x
 	FcCharSet *fccharset;
 	XftFont *arabic;
 	XGlyphInfo ink;
-	int i, f, k, first, shift, top, bottom, numspecs = 0;
+	int i, f, k, first, shift, top, bottom, edge, numspecs = 0;
 
 	for (i = 0, xp = winx, yp = winy + font->ascent; i < len; ++i) {
 		/* Fetch rune and mode for current glyph. */
@@ -1564,10 +1687,15 @@ marks:
 			rune = glyphs[i].marks[k];
 			if (ishidden(rune))
 				continue;
-			numspecs += xplacemark(&specs[numspecs], rune,
+			edge = bottom;
+			if (!xplacemark(&specs[numspecs], rune,
 					arabic && isarabic(rune) ? arabic : font->match,
 					&ink, specs[first].x, specs[first].y,
-					&top, &bottom);
+					&top, &bottom))
+				continue;
+			numspecs++;
+			xfitmark(&specs[first], numspecs - first, bottom != edge,
+					xp - runewidth, winy, runewidth, win.ch);
 		}
 	}
 
