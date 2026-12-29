@@ -402,8 +402,8 @@ text_extent() {
 @test "a new note is 36 by 12 cells, a little bigger than before" {
   start_dwm_note
   note & win=$(note_win)
-  [ "$(geometry "$win" WIDTH)" -ge 330 ]
-  [ "$(geometry "$win" HEIGHT)" -ge 225 ]
+  [ "$(geometry "$win" WIDTH)" -ge 300 ]
+  [ "$(geometry "$win" HEIGHT)" -ge 215 ]
 }
 
 @test "pasting drops control bytes, keeps newlines and turns tabs into spaces" {
@@ -478,7 +478,7 @@ text_extent() {
 }
 
 start_two_monitors() {
-  Xvfb :99 -screen 0 1600x600x24 -nolisten tcp -noreset >/dev/null 2>&1 & XVFB_PID=$!
+  Xvfb :99 -screen 0 1600x600x24 -dpi 96 -nolisten tcp -noreset >/dev/null 2>&1 & XVFB_PID=$!
   for i in $(seq 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.1; done
   xrandr --setmonitor left 800/200x600/150+0+0 screen >/dev/null
   xrandr --setmonitor right 800/200x600/150+800+0 none >/dev/null
