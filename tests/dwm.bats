@@ -42,10 +42,10 @@ teardown() {
   [ "$(xwininfo -id "$id" | awk '/Depth:/ { print $2 }')" = 32 ]
 }
 
-@test "the bar is see through by default" {
+@test "the bar is solid by default" {
   run bar_bg '#2a2826'
   [ "$status" -eq 0 ]
-  [ "$output" != '#2a2826' ]
+  [ "$output" = '#2a2826' ]
 }
 
 @test "bar uses the compiled default bg #2a2826" {
