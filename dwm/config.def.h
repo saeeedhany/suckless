@@ -29,6 +29,14 @@ static char *colors[][3] = {
 	[SchemeRed]    = { redcolor,    normbgcolor, normbordercolor },
 	[SchemeDim]    = { dimcolor,    normbgcolor, normbordercolor },
 };
+static const unsigned int baralpha = 0xb3;
+static const unsigned int alphas[][3] = {
+	[SchemeNorm]   = { OPAQUE, baralpha, OPAQUE },
+	[SchemeSel]    = { OPAQUE, baralpha, OPAQUE },
+	[SchemeAccent] = { OPAQUE, baralpha, OPAQUE },
+	[SchemeRed]    = { OPAQUE, baralpha, OPAQUE },
+	[SchemeDim]    = { OPAQUE, baralpha, OPAQUE },
+};
 
 /* tagging */
 #if defined(DISTRO_arch)

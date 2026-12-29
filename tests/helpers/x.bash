@@ -34,3 +34,11 @@ wait_for_pixel() {
   echo "pixel $1,$2 is $(pixel_at "$1" "$2"), wanted $3" >&2
   return 1
 }
+
+bar_bg() {
+  local a h="${1#\#}"
+  a=$(sed -n 's/.*baralpha *= *\(0x[0-9a-fA-F]*\).*/\1/p' "$BATS_TEST_DIRNAME/../dwm/config.def.h")
+  [ -n "$a" ] || { echo "no baralpha in config.def.h" >&2; return 1; }
+  a=$((a))
+  printf '#%02x%02x%02x' $((16#${h:0:2} * a / 255)) $((16#${h:2:2} * a / 255)) $((16#${h:4:2} * a / 255))
+}

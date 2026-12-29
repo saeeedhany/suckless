@@ -32,23 +32,39 @@ teardown() {
   grep -qa normbgcolor "$WORK/dwm"
 }
 
+@test "the bar is a 32 bit window, so the wallpaper shows through it" {
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
+  id=$(xwininfo -root -tree | awk '/"dwm" "dwm"/ { print $1; exit }')
+  [ -n "$id" ]
+  [ "$(xwininfo -id "$id" | awk '/Depth:/ { print $2 }')" = 32 ]
+}
+
+@test "the bar is see through by default" {
+  run bar_bg '#2a2826'
+  [ "$status" -eq 0 ]
+  [ "$output" != '#2a2826' ]
+}
+
 @test "bar uses the compiled default bg #2a2826" {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
 }
 
 @test "bar follows Xresources after SIGHUP and dwm survives" {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   printf 'dwm.normbgcolor: #161717\ndwm.selbgcolor: #161717\n' | xrdb -merge
   kill -HUP "$DWM_PID"
   # dwm acts on the signal at its next X event; theme sends one the same way
   xsetroot -name "dots"
-  wait_for_pixel 400 5 '#161717'
+  wait_for_pixel 400 5 "$(bar_bg '#161717')"
   kill -0 "$DWM_PID"
 }
 
@@ -59,7 +75,7 @@ teardown() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   "$BATS_TEST_TMPDIR/st/st" -t probe -e sleep 300 & ST_PID=$!
   for i in $(seq 30); do xdotool search --name probe >/dev/null 2>&1 && break; sleep 0.1; done
   sleep 0.3
@@ -69,7 +85,7 @@ teardown() {
   printf 'dwm.normbgcolor: #161717\ndwm.selbgcolor: #161717\n' | xrdb -merge
   kill -HUP "$DWM_PID"
   xsetroot -name "dots"
-  wait_for_pixel 400 5 '#161717'
+  wait_for_pixel 400 5 "$(bar_bg '#161717')"
   kill -0 "$DWM_PID"
   [ "$(window_x probe)" -lt 0 ]
   kill "$ST_PID"
@@ -92,7 +108,7 @@ start_probe() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   start_probe
   xdotool key super+shift+2
   sleep 0.3
@@ -105,7 +121,7 @@ start_probe() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   start_probe
   xdotool key super+shift+2
   sleep 0.3
@@ -113,7 +129,7 @@ start_probe() {
   printf 'dwm.normbgcolor: #161717\ndwm.selbgcolor: #161717\n' | xrdb -merge
   kill -USR1 "$DWM_PID"
   xsetroot -name "dots"
-  wait_for_pixel 400 5 '#161717'
+  wait_for_pixel 400 5 "$(bar_bg '#161717')"
   kill -0 "$DWM_PID"
   [ "$(window_x probe)" -lt 0 ]
   xdotool key super+2
@@ -149,7 +165,7 @@ geometry() { xdotool getwindowgeometry --shell "$1" | grep -E "^$2=" | cut -d= -
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   xdotool key super+ctrl+Return
   float=$(new_window "")
   sleep 0.5
@@ -175,7 +191,7 @@ geometry() { xdotool getwindowgeometry --shell "$1" | grep -E "^$2=" | cut -d= -
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   xdotool key super+ctrl+w
   win=$(new_window "")
   sleep 0.5
@@ -194,7 +210,7 @@ start_dwm_with_st() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
 }
 
 @test "the floating terminal is st with class floatterm, floated by a rule" {
@@ -458,7 +474,7 @@ wait_for_bar_color() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   xsetroot -name "$(printf '\001████\002████\003████\004████')"
   for c in '#93877c' '#c8a46b' '#c2716a' '#6a6662'; do
     wait_for_bar_color "$c"
@@ -469,7 +485,7 @@ wait_for_bar_color() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   xsetroot -name "████"
   sleep 0.3
   plain=$(status_left)
@@ -483,7 +499,7 @@ wait_for_bar_color() {
   start_xvfb
   xrdb -load /dev/null
   "$WORK/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
   xsetroot -name "$(printf '\003████')"
   wait_for_bar_color '#c2716a'
   printf 'dwm.redcolor: #ff0000\n' | xrdb -merge

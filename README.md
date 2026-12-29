@@ -33,7 +33,9 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
 ## What's in here
 
 - **dwm** 6.8 with alwayscenter, attachbelow, bidi-restricted, uselessgap,
-  xresources and restartsig (`dwm/patches/`). SIGHUP reloads colors in place
+  xresources and restartsig (`dwm/patches/`), and alpha, written in place: the
+  bar is a 32 bit window whose background is `baralpha` see through (with
+  picom running), while its text stays solid. SIGHUP reloads colors in place
   instead of restarting, and resource values are copied with a bound. SIGUSR1
   restarts dwm in place, and every window keeps its tag and monitor: dwm keeps
   them, and whether it floats, in a `_NET_CLIENT_INFO` property on each window

@@ -23,7 +23,7 @@ FREETYPEINC = /usr/include/freetype2
 
 # includes and libs
 INCS = -I${X11INC} -I${FREETYPEINC}
-LIBS = -L${X11LIB} -lX11 ${XINERAMALIBS} ${FREETYPELIBS}
+LIBS = -L${X11LIB} -lX11 -lXrender ${XINERAMALIBS} ${FREETYPELIBS}
 
 # flags
 DISTRO ?= $(shell . /etc/os-release 2>/dev/null; echo "$${ID:-linux}" | tr -c 'a-z0-9\n' _)

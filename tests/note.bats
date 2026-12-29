@@ -28,7 +28,7 @@ start_dwm_note() {
   start_xvfb
   xrdb -load /dev/null
   "$BATS_TEST_TMPDIR/dwm/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
 }
 
 new_window() {
@@ -484,7 +484,7 @@ start_two_monitors() {
   xrandr --setmonitor right 800/200x600/150+800+0 none >/dev/null
   xrdb -load /dev/null
   "$BATS_TEST_TMPDIR/dwm/dwm" & DWM_PID=$!
-  wait_for_pixel 400 5 '#2a2826'
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
 }
 
 fake_dmenu() {
