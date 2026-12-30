@@ -150,3 +150,40 @@ finish() {
   finish Right Return
   [ "$picked" = "إحمد" ]
 }
+
+place() {
+  echo x | "$WORK/dmenu" "$@" & DMENU_PID=$!
+  local i id
+  for i in $(seq 30); do
+    id=$(xwininfo -root -tree | awk '/"dmenu" "dmenu"/ { print $1; exit }')
+    [ -n "$id" ] && break
+    sleep 0.1
+  done
+  xwininfo -id "$id" | awk '/Absolute upper-left X/ { x=$4 } /Absolute upper-left Y/ { y=$4 }
+    /Width:/ { w=$2 } /Height:/ { h=$2 } /Border width/ { print x, y, w, h, $3 }'
+}
+
+@test "with no list it opens in the space dwm leaves in the bar" {
+  start_xvfb
+  xprop -root -f _DWM_BAR_SPACE 32c -set _DWM_BAR_SPACE 100,0,600,21
+  [ "$(place)" = "100 0 579 21 0" ]
+}
+
+@test "a list floats under the bar even when the bar has space" {
+  start_xvfb
+  xprop -root -f _DWM_BAR_SPACE 32c -set _DWM_BAR_SPACE 100,0,600,21
+  read -r x y w h b <<<"$(place -l 5)"
+  [ "$y" -gt 21 ]
+  [ "$b" -eq 1 ]
+}
+
+@test "a narrow, missing or broken bar space floats it as before" {
+  start_xvfb
+  before=$(place); kill "$DMENU_PID"; sleep 0.2
+  [ "${before##* }" -eq 1 ]
+  for v in 100,0,300,21 100,0 9000,0,600,21; do
+    xprop -root -f _DWM_BAR_SPACE 32c -set _DWM_BAR_SPACE "$v"
+    [ "$(place)" = "$before" ]
+    kill "$DMENU_PID"; sleep 0.2
+  done
+}

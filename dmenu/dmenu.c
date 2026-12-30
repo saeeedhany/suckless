@@ -656,6 +656,29 @@ run(void)
 	}
 }
 
+static int
+barspace(int mx, int my, int mw, int mh, long *area)
+{
+	Atom type, atom = XInternAtom(dpy, "_DWM_BAR_SPACE", True);
+	unsigned char *data = NULL;
+	unsigned long n = 0, left, i;
+	int format, found = 0;
+	long *v;
+
+	if (!atom || XGetWindowProperty(dpy, root, atom, 0, 32, False, XA_CARDINAL,
+	    &type, &format, &n, &left, &data) != Success || !data)
+		return 0;
+	v = (long *)data;
+	for (i = 0; format == 32 && i + 3 < n && !found; i += 4)
+		if (v[i] >= mx && v[i] < mx + mw && v[i + 1] >= my && v[i + 1] < my + mh
+		&& v[i + 2] - v[i + 3] >= min_width && v[i + 3] > 0) {
+			memcpy(area, v + i, 4 * sizeof *area);
+			found = 1;
+		}
+	XFree(data);
+	return found;
+}
+
 static void
 setup(void)
 {
@@ -667,6 +690,8 @@ setup(void)
 	Window w, dw, *dws;
 	XWindowAttributes wa;
 	XClassHint ch = {"dmenu", "dmenu"};
+	long space[4];
+	int fits = 0;
 #ifdef XINERAMA
 	XineramaScreenInfo *info;
 	Window pw;
@@ -719,6 +744,7 @@ setup(void)
 			mw = MIN(MAX(max_textw() + promptw, min_width), info[i].width);
 			x = info[i].x_org + info[i].width - mw - 2 * border_width - gap;
 			y = info[i].y_org + bh + gap;
+			fits = barspace(info[i].x_org, info[i].y_org, info[i].width, info[i].height, space);
 		} else {
 			x = info[i].x_org;
 			y = info[i].y_org + (topbar ? 0 : info[i].height - mh);
@@ -737,14 +763,24 @@ setup(void)
 			mw = MIN(MAX(max_textw() + promptw, min_width), wa.width);
 			x = wa.width - mw - 2 * border_width - gap;
 			y = bh + gap;
+			fits = parentwin == root && barspace(0, 0, wa.width, wa.height, space);
 		} else {
 			x = 0;
 			y = topbar ? 0 : wa.height - mh;
 			mw = wa.width;
 		}
 	}
+	if (inbar && fits && !lines) {
+		x = space[0];
+		y = space[1];
+		mh = bh = space[3];
+		mw = space[2] - bh;
+		border_width = 0;
+	}
 	promptw = (prompt && *prompt) ? TEXTW(prompt) - lrpad / 4 : 0;
 	inputw = mw / 3; /* input width: ~33% of monitor width */
+	if (inbar && fits && !lines)
+		inputw = MIN(inputw, min_width / 2);
 	match();
 
 	/* create menu window */

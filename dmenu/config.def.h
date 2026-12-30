@@ -6,6 +6,7 @@ static int centered = 1;                    /* -c option; centers dmenu on scree
 static int min_width = 500;                    /* minimum width when centered */
 static unsigned int border_width = 1;
 static int gap = 12;
+static int inbar = 1;
 static const char *bordercolor = "#5e5b56";
 /* -fn option overrides fonts[0]; default X11 font or font set */
 static const char *fonts[] = {

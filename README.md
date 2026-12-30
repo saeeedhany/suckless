@@ -64,8 +64,12 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
 - **dmenu** the BreadOnPenguins fork (center + xresources), plus a fix for a
   crash when no Xresources are loaded. `ctrl j` and `ctrl k` move down and up
   the list, like `ctrl n` and `ctrl p` (they used to be Return and delete right).
-  It floats in the top right corner under the bar, with a thin border in
-  `dmenu.bordercolor`.
+  With no vertical list it opens inside the dwm bar, in the empty space between
+  the layout symbol and the status. With `-l`, or when that space is hidden or
+  narrower than `min_width`, it floats in the top right corner under the bar,
+  with a thin border in `dmenu.bordercolor`. `inbar = 0` always floats it.
+  dwm publishes the space as `_DWM_BAR_SPACE` on the root window: x, y, width
+  and height for each monitor, the selected one first.
   Arabic is joined and in the right order (`dmenu/arabic.c`, FriBidi and
   HarfBuzz), in `arabicfonts` from `config.def.h`. Typing finds a word however
   it was written: `احمد` finds "أَحْمَد", and the exact spelling comes first. The

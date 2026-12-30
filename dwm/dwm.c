@@ -132,6 +132,7 @@ struct Monitor {
 	Client *stack;
 	Monitor *next;
 	Window barwin;
+	int spacex, spacew;
 	const Layout *lt[2];
 };
 
@@ -207,6 +208,7 @@ static void movemouse(const Arg *arg);
 static Client *nexttiled(Client *c);
 static void pop(Client *c);
 static void propertynotify(XEvent *e);
+static void publishspace(void);
 static void quit(const Arg *arg);
 static Monitor *recttomon(int x, int y, int w, int h);
 static void resize(Client *c, int x, int y, int w, int h, int interact);
@@ -292,7 +294,7 @@ static void (*handler[LASTEvent]) (XEvent *) = {
 	[PropertyNotify] = propertynotify,
 	[UnmapNotify] = unmapnotify
 };
-static Atom wmatom[WMLast], netatom[NetLast];
+static Atom wmatom[WMLast], netatom[NetLast], barspace;
 static int restart = 0;
 static volatile sig_atomic_t reloadpending = 0;
 static volatile sig_atomic_t restartpending = 0;
@@ -550,6 +552,7 @@ cleanup(void)
 	XSync(dpy, False);
 	XSetInputFocus(dpy, PointerRoot, RevertToPointerRoot, CurrentTime);
 	XDeleteProperty(dpy, root, netatom[NetActiveWindow]);
+	XDeleteProperty(dpy, root, barspace);
 }
 
 void
@@ -842,6 +845,9 @@ drawbar(Monitor *m)
 		drw_rect(drw, x, 0, w, bh, 1, 1);
 	}
 	drw_map(drw, m->barwin, 0, 0, m->ww, bh);
+	m->spacex = x;
+	m->spacew = MAX(w, 0);
+	publishspace();
 }
 
 void
@@ -1415,6 +1421,32 @@ propertynotify(XEvent *e)
 }
 
 void
+publishspace(void)
+{
+	static long last[32];
+	static int lastn = -1;
+	long now[32];
+	int pass, n = 0;
+	Monitor *m;
+
+	for (pass = 0; pass < 2; pass++)
+		for (m = mons; m; m = m->next) {
+			if ((m == selmon) == pass || !m->showbar || !m->spacew || n > (int)LENGTH(now) - 4)
+				continue;
+			now[n++] = m->wx + m->spacex;
+			now[n++] = m->by;
+			now[n++] = m->spacew;
+			now[n++] = bh;
+		}
+	if (n == lastn && !memcmp(now, last, n * sizeof *now))
+		return;
+	memcpy(last, now, n * sizeof *now);
+	lastn = n;
+	XChangeProperty(dpy, root, barspace, XA_CARDINAL, 32, PropModeReplace,
+		(unsigned char *)now, n);
+}
+
+void
 quit(const Arg *arg)
 {
 	if(arg->i) restart = 1;
@@ -1800,6 +1832,7 @@ setup(void)
 	updategeom();
 	/* init atoms */
 	utf8string = XInternAtom(dpy, "UTF8_STRING", False);
+	barspace = XInternAtom(dpy, "_DWM_BAR_SPACE", False);
 	wmatom[WMProtocols] = XInternAtom(dpy, "WM_PROTOCOLS", False);
 	wmatom[WMDelete] = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
 	wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
@@ -2054,6 +2087,7 @@ togglebar(const Arg *arg)
 	selmon->showbar = !selmon->showbar;
 	updatebarpos(selmon);
 	XMoveResizeWindow(dpy, selmon->barwin, selmon->wx, selmon->by, selmon->ww, bh);
+	publishspace();
 	arrange(selmon);
 }
 

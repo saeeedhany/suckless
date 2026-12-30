@@ -508,3 +508,30 @@ wait_for_bar_color() {
   wait_for_bar_color '#ff0000'
   ! bar_colors | grep -qx '#c2716a'
 }
+
+@test "the empty part of the bar is published, and follows the status" {
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
+  space() { xprop -root -notype _DWM_BAR_SPACE | sed 's/.*= //; s/,//g'; }
+  xsetroot -name x; sleep 0.3
+  read -r x y w h <<<"$(space)"
+  [ "$x" -gt 0 ] && [ "$y" -eq 0 ] && [ "$h" -gt 10 ] && [ "$((x + w))" -lt 800 ]
+  xsetroot -name "a much longer status than before"; sleep 0.3
+  read -r x2 y2 w2 h2 <<<"$(space)"
+  [ "$x2" -eq "$x" ] && [ "$w2" -lt "$w" ]
+}
+
+@test "a hidden bar publishes no space, and showing it brings the space back" {
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
+  numbers() { xprop -root -notype _DWM_BAR_SPACE | grep -oE '[0-9]+' | wc -l; }
+  [ "$(numbers)" -eq 4 ]
+  xdotool key super+b; sleep 0.3
+  [ "$(numbers)" -eq 0 ]
+  xdotool key super+b; sleep 0.3
+  [ "$(numbers)" -eq 4 ]
+}
