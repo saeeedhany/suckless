@@ -40,6 +40,7 @@ struct item {
 static char text[BUFSIZ] = "";
 static char *embed;
 static int bh, mw, mh;
+static Clr *frame;
 static int inputw = 0, promptw;
 static int lrpad; /* sum of left and right padding */
 static size_t cursor;
@@ -210,6 +211,12 @@ drawmenu(void)
 			drw_setscheme(drw, scheme[SchemeNorm]);
 			drw_text(drw, mw - w, 0, w, bh, lrpad / 2, ">", 0);
 		}
+	}
+	if (frame) {
+		drw_setscheme(drw, frame);
+		drw_rect(drw, 0, bh, 1, mh - bh, 1, 0);
+		drw_rect(drw, mw - 1, bh, 1, mh - bh, 1, 0);
+		drw_rect(drw, 0, mh - 1, mw, 1, 1, 0);
 	}
 	drw_map(drw, win, 0, 0, mw, mh);
 }
@@ -671,7 +678,8 @@ barspace(int mx, int my, int mw, int mh, long *area)
 	v = (long *)data;
 	for (i = 0; format == 32 && i + 3 < n && !found; i += 4)
 		if (v[i] >= mx && v[i] < mx + mw && v[i + 1] >= my && v[i + 1] < my + mh
-		&& v[i + 2] - v[i + 3] >= min_width && v[i + 3] > 0) {
+		&& v[i + 2] - v[i + 3] >= min_width && v[i + 3] > 0
+		&& v[i + 1] + (lines + 1) * v[i + 3] < my + mh) {
 			memcpy(area, v + i, 4 * sizeof *area);
 			found = 1;
 		}
@@ -770,12 +778,18 @@ setup(void)
 			mw = wa.width;
 		}
 	}
-	if (inbar && fits && !lines) {
+	if (inbar && fits) {
 		x = space[0];
 		y = space[1];
-		mh = bh = space[3];
+		bh = space[3];
 		mw = space[2] - bh;
+		mh = (lines + 1) * bh;
 		border_width = 0;
+		if (lines) {
+			mw = MIN(MAX(max_textw() + promptw, min_width), mw);
+			mh++;
+			frame = drw_scm_create(drw, (const char *[]){ bordercolor, bordercolor }, 2);
+		}
 	}
 	promptw = (prompt && *prompt) ? TEXTW(prompt) - lrpad / 4 : 0;
 	inputw = mw / 3; /* input width: ~33% of monitor width */

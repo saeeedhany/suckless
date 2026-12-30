@@ -151,39 +151,66 @@ finish() {
   [ "$picked" = "إحمد" ]
 }
 
+close() {
+  kill "$DMENU_PID" 2>/dev/null || true
+  wait "$DMENU_PID" 2>/dev/null || true
+}
+
 place() {
-  echo x | "$WORK/dmenu" "$@" & DMENU_PID=$!
   local i id
+  printf '%s\n' one two three > "$BATS_TEST_TMPDIR/items"
+  "$WORK/dmenu" "$@" < "$BATS_TEST_TMPDIR/items" >/dev/null 2>&1 3>&- & DMENU_PID=$!
   for i in $(seq 30); do
     id=$(xwininfo -root -tree | awk '/"dmenu" "dmenu"/ { print $1; exit }')
     [ -n "$id" ] && break
     sleep 0.1
   done
-  xwininfo -id "$id" | awk '/Absolute upper-left X/ { x=$4 } /Absolute upper-left Y/ { y=$4 }
-    /Width:/ { w=$2 } /Height:/ { h=$2 } /Border width/ { print x, y, w, h, $3 }'
+  at=$(xwininfo -id "$id" | awk '/Absolute upper-left X/ { x=$4 } /Absolute upper-left Y/ { y=$4 }
+    /Width:/ { w=$2 } /Height:/ { h=$2 } /Border width/ { print x, y, w, h, $3 }')
+  read -r x y w h b <<<"$at"
 }
+
+space() { xprop -root -f _DWM_BAR_SPACE 32c -set _DWM_BAR_SPACE "$1"; }
 
 @test "with no list it opens in the space dwm leaves in the bar" {
   start_xvfb
-  xprop -root -f _DWM_BAR_SPACE 32c -set _DWM_BAR_SPACE 100,0,600,21
-  [ "$(place)" = "100 0 579 21 0" ]
+  space 100,0,600,21
+  place
+  [ "$at" = "100 0 579 21 0" ]
 }
 
-@test "a list floats under the bar even when the bar has space" {
+@test "a list drops down from the bar, with a border around the list only" {
   start_xvfb
-  xprop -root -f _DWM_BAR_SPACE 32c -set _DWM_BAR_SPACE 100,0,600,21
-  read -r x y w h b <<<"$(place -l 5)"
-  [ "$y" -gt 21 ]
+  xrdb -remove 2>/dev/null || true
+  space 100,0,600,21
+  place -l 3
+  [ "$x $y $h $b" = "100 0 85 0" ]
+  [ "$w" -ge 500 ]
+  [ "$w" -le 579 ]
+  wait_for_pixel 100 50 "#5e5b56"
+  wait_for_pixel $((100 + w - 1)) 50 "#5e5b56"
+  wait_for_pixel 300 84 "#5e5b56"
+  wait_for_pixel 100 10 "#2a2826"
+}
+
+@test "a list that would run off the screen floats as before" {
+  start_xvfb
+  space 100,579,600,21
+  place -l 3
+  [ "$y" -lt 100 ]
   [ "$b" -eq 1 ]
 }
 
 @test "a narrow, missing or broken bar space floats it as before" {
   start_xvfb
-  before=$(place); kill "$DMENU_PID"; sleep 0.2
-  [ "${before##* }" -eq 1 ]
+  place
+  before="$at"
+  close
+  [ "$b" -eq 1 ]
   for v in 100,0,300,21 100,0 9000,0,600,21; do
-    xprop -root -f _DWM_BAR_SPACE 32c -set _DWM_BAR_SPACE "$v"
-    [ "$(place)" = "$before" ]
-    kill "$DMENU_PID"; sleep 0.2
+    space "$v"
+    place
+    [ "$at" = "$before" ]
+    close
   done
 }
