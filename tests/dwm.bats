@@ -535,3 +535,45 @@ wait_for_bar_color() {
   xdotool key super+b; sleep 0.3
   [ "$(numbers)" -eq 4 ]
 }
+
+activate() {
+  cat > "$BATS_TEST_TMPDIR/activate.c" <<'END'
+#include <X11/Xlib.h>
+#include <stdlib.h>
+int main(int argc, char **argv)
+{
+	Display *d = XOpenDisplay(NULL);
+	XEvent e = {.xclient = {.type = ClientMessage, .format = 32}};
+	(void)argc;
+	e.xclient.window = strtoul(argv[1], NULL, 0);
+	e.xclient.message_type = XInternAtom(d, "_NET_ACTIVE_WINDOW", False);
+	e.xclient.data.l[0] = atoi(argv[2]);
+	XSendEvent(d, DefaultRootWindow(d), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+	XSync(d, False);
+	return 0;
+}
+END
+  cc -o "$BATS_TEST_TMPDIR/activate" "$BATS_TEST_TMPDIR/activate.c" -lX11
+  "$BATS_TEST_TMPDIR/activate" "$1" "$2"
+  sleep 0.3
+}
+
+@test "a switch asked for by the user shows the window, a request from a program does not" {
+  command -v xdotool >/dev/null || skip "xdotool not installed"
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
+  start_probe
+  id=$(xdotool search --name probe | head -1)
+  xdotool key super+shift+3
+  sleep 0.3
+  [ "$(window_x probe)" -lt 0 ]
+  xprop -id "$id" _NET_WM_DESKTOP | grep -q '= 2$'
+  activate "$id" 1
+  [ "$(window_x probe)" -lt 0 ]
+  activate "$id" 2
+  [ "$(window_x probe)" -ge 0 ]
+  xprop -root _NET_ACTIVE_WINDOW | grep -qi "$(printf '0x%x' "$id")"
+  kill "$ST_PID"
+}
