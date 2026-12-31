@@ -179,26 +179,16 @@ space() { xprop -root -f _DWM_BAR_SPACE 32c -set _DWM_BAR_SPACE "$1"; }
   [ "$at" = "100 0 579 21 0" ]
 }
 
-@test "a list drops down from the bar, with a border around the list only" {
+@test "a list floats in the top right corner, even when the bar has space" {
   start_xvfb
-  xrdb -remove 2>/dev/null || true
+  place -l 3
+  before="$at"
+  close
+  [ "$b" -eq 1 ]
+  [ "$y" -gt 0 ]
   space 100,0,600,21
   place -l 3
-  [ "$x $y $h $b" = "100 0 85 0" ]
-  [ "$w" -ge 500 ]
-  [ "$w" -le 579 ]
-  wait_for_pixel 100 50 "#5e5b56"
-  wait_for_pixel $((100 + w - 1)) 50 "#5e5b56"
-  wait_for_pixel 300 84 "#5e5b56"
-  wait_for_pixel 100 10 "#2a2826"
-}
-
-@test "a list that would run off the screen floats as before" {
-  start_xvfb
-  space 100,579,600,21
-  place -l 3
-  [ "$y" -lt 100 ]
-  [ "$b" -eq 1 ]
+  [ "$at" = "$before" ]
 }
 
 @test "a narrow, missing or broken bar space floats it as before" {
