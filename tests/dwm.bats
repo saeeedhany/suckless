@@ -198,7 +198,8 @@ geometry() { xdotool getwindowgeometry --shell "$1" | grep -E "^$2=" | cut -d= -
   w=$(geometry "$win" WIDTH); h=$(geometry "$win" HEIGHT); x=$(geometry "$win" X)
   [ "$w" -le 480 ]
   [ "$h" -le 420 ]
-  [ "$x" -ge 150 ] && [ "$x" -le 170 ]
+  [ "$x" -ge 150 ]
+  [ "$x" -le 170 ]
   pkill -f "$BATS_TEST_TMPDIR/stbin/st" || true
 }
 
@@ -517,10 +518,14 @@ wait_for_bar_color() {
   space() { xprop -root -notype _DWM_BAR_SPACE | sed 's/.*= //; s/,//g'; }
   xsetroot -name x; sleep 0.3
   read -r x y w h <<<"$(space)"
-  [ "$x" -gt 0 ] && [ "$y" -eq 0 ] && [ "$h" -gt 10 ] && [ "$((x + w))" -lt 800 ]
+  [ "$x" -gt 0 ]
+  [ "$y" -eq 0 ]
+  [ "$h" -gt 10 ]
+  [ "$((x + w))" -lt 800 ]
   xsetroot -name "a much longer status than before"; sleep 0.3
   read -r x2 y2 w2 h2 <<<"$(space)"
-  [ "$x2" -eq "$x" ] && [ "$w2" -lt "$w" ]
+  [ "$x2" -eq "$x" ]
+  [ "$w2" -lt "$w" ]
 }
 
 @test "a hidden bar publishes no space, and showing it brings the space back" {
@@ -576,4 +581,53 @@ END
   [ "$(window_x probe)" -ge 0 ]
   xprop -root _NET_ACTIVE_WINDOW | grep -qi "$(printf '0x%x' "$id")"
   kill "$ST_PID"
+}
+
+@test "a window on a hidden tag is unmapped and iconic, and comes back mapped and normal" {
+  command -v xdotool >/dev/null || skip "xdotool not installed"
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
+  start_probe
+  id=$(xdotool search --name probe | head -1)
+  xwininfo -id "$id" | grep -q IsViewable
+  xdotool key super+shift+2; sleep 0.3
+  xwininfo -id "$id" | grep -q IsUnMapped
+  xprop -id "$id" WM_STATE | grep -q 'window state: Iconic'
+  kill -0 "$DWM_PID"
+  xdotool key super+2; sleep 0.3
+  xwininfo -id "$id" | grep -q IsViewable
+  xprop -id "$id" WM_STATE | grep -q 'window state: Normal'
+  [ "$(window_x probe)" -ge 0 ]
+  kill "$ST_PID"
+}
+
+@test "a window on a hidden tag stays unmapped across a restart" {
+  command -v xdotool >/dev/null || skip "xdotool not installed"
+  start_xvfb
+  xrdb -load /dev/null
+  "$WORK/dwm" & DWM_PID=$!
+  wait_for_pixel 400 5 "$(bar_bg '#2a2826')"
+  start_probe
+  id=$(xdotool search --name probe | head -1)
+  xdotool key super+shift+2; sleep 0.3
+  kill -USR1 "$DWM_PID"; xsetroot -name dots; sleep 1
+  kill -0 "$DWM_PID"
+  xwininfo -id "$id" | grep -q IsUnMapped
+  xdotool key super+2; sleep 0.3
+  xwininfo -id "$id" | grep -q IsViewable
+  kill "$ST_PID"
+}
+
+@test "coming back to a tag gives the keyboard focus to its window" {
+  start_dwm_with_st
+  xdotool mousemove 400 5
+  xdotool key super+shift+Return
+  term=$(new_window ""); sleep 0.5
+  [ "$(xdotool getwindowfocus)" = "$term" ]
+  xdotool key super+2; sleep 0.3
+  xdotool key super+1; sleep 0.3
+  [ "$(xdotool getwindowfocus)" = "$term" ]
+  pkill -f "$BATS_TEST_TMPDIR/stbin/st" || true
 }

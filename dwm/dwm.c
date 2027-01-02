@@ -95,7 +95,7 @@ struct Client {
 	int basew, baseh, incw, inch, maxw, maxh, minw, minh, hintsvalid;
 	int bw, oldbw;
 	unsigned int tags;
-	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen, issticky;
+	int isfixed, isfloating, isurgent, neverfocus, oldstate, isfullscreen, issticky, ishidden;
 	Client *next;
 	Client *snext;
 	Monitor *mon;
@@ -230,6 +230,7 @@ static void setup(void);
 static void seturgent(Client *c, int urg);
 static void reveal(Client *c);
 static void showhide(Client *c);
+static void setmapped(Client *c, int mapped);
 static void sighup(int unused);
 static void sigusr1(int unused);
 static int getclienttagprop(Client *c);
@@ -1247,7 +1248,8 @@ manage(Window w, XWindowAttributes *wa)
 		unfocus(selmon->sel, 0);
 	c->mon->sel = c;
 	arrange(c->mon);
-	XMapWindow(dpy, c->win);
+	if (!c->ishidden)
+		XMapWindow(dpy, c->win);
 	if (scanning)
 		focus(NULL);
 	else if (ISVISIBLE(c) && (c->mon == selmon || !tagged))
@@ -1924,12 +1926,41 @@ showhide(Client *c)
 		XMoveWindow(dpy, c->win, c->x, c->y);
 		if ((!c->mon->lt[c->mon->sellt]->arrange || c->isfloating) && !c->isfullscreen)
 			resize(c, c->x, c->y, c->w, c->h, 0);
+		setmapped(c, 1);
 		showhide(c->snext);
 	} else {
 		/* hide clients bottom up */
 		showhide(c->snext);
+		setmapped(c, 0);
 		XMoveWindow(dpy, c->win, WIDTH(c) * -2, c->y);
 	}
+}
+
+void
+setmapped(Client *c, int mapped)
+{
+	XWindowAttributes ra, ca;
+
+	if (c->ishidden == !mapped)
+		return;
+	c->ishidden = !mapped;
+	if (mapped) {
+		XMapWindow(dpy, c->win);
+		setclientstate(c, NormalState);
+		if (c == selmon->sel)
+			setfocus(c);
+		return;
+	}
+	XGrabServer(dpy);
+	XGetWindowAttributes(dpy, root, &ra);
+	XGetWindowAttributes(dpy, c->win, &ca);
+	XSelectInput(dpy, root, ra.your_event_mask & ~SubstructureNotifyMask);
+	XSelectInput(dpy, c->win, ca.your_event_mask & ~StructureNotifyMask);
+	XUnmapWindow(dpy, c->win);
+	setclientstate(c, IconicState);
+	XSelectInput(dpy, root, ra.your_event_mask);
+	XSelectInput(dpy, c->win, ca.your_event_mask);
+	XUngrabServer(dpy);
 }
 
 void
@@ -2217,7 +2248,7 @@ unmapnotify(XEvent *e)
 	XUnmapEvent *ev = &e->xunmap;
 
 	if ((c = wintoclient(ev->window))) {
-		if (ev->send_event)
+		if (ev->send_event && !c->ishidden)
 			setclientstate(c, WithdrawnState);
 		else
 			unmanage(c, 0);

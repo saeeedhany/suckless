@@ -47,6 +47,9 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
   every tag (sticky patch); a pinned floating window moves to the top right,
   never takes focus on a tag switch, and stays pinned across a restart. A
   floating window that asks for a position (`USPosition`) keeps it.
+  Windows on hidden tags are unmapped and marked iconic instead of moved off
+  screen, so picom fades them (or shows them at once) rather than sliding
+  them in from the left, and they stop being drawn while hidden.
 - **st** 0.9.3 with xresources-signal-reloading, plus fixes: a key missing
   from Xresources no longer inherits the previous key's value, the reload
   runs in the main loop instead of the signal handler, and it no longer
