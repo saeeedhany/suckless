@@ -77,7 +77,8 @@ geometry() {
   read -r x y w h b < <(geometry)
   [ "$b" -eq 1 ]
   [ $((x + w + 2 * b)) -eq $((800 - 12)) ]
-  [ "$y" -gt 12 ] && [ "$y" -lt 60 ]
+  [ "$y" -gt 12 ]
+  [ "$y" -lt 60 ]
 }
 
 @test "dmenu draws its border in the color from Xresources" {
