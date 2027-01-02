@@ -4,7 +4,7 @@
 
 include config.mk
 
-SRC = st.c x.c bidi.c
+SRC = st.c x.c bidi.c sixel.c
 OBJ = $(SRC:.c=.o)
 
 all: st
@@ -12,7 +12,8 @@ all: st
 .c.o:
 	$(CC) $(STCFLAGS) -c $<
 
-st.o: config.def.h st.h win.h bidi.h
+st.o: config.def.h st.h win.h bidi.h sixel.h
+sixel.o: sixel.h
 x.o: arg.h config.def.h st.h win.h bidi.h
 bidi.o: st.h bidi.h
 
@@ -27,7 +28,7 @@ clean:
 dist: clean
 	mkdir -p st-$(VERSION)
 	cp -R FAQ LEGACY TODO LICENSE Makefile README config.mk\
-		config.def.h st.info st.1 arg.h st.h win.h bidi.h $(SRC)\
+		config.def.h st.info st.1 arg.h st.h win.h bidi.h sixel.h $(SRC)\
 		st-$(VERSION)
 	tar -cf - st-$(VERSION) | gzip > st-$(VERSION).tar.gz
 	rm -rf st-$(VERSION)

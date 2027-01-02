@@ -153,6 +153,9 @@ static int xplacemark(XftGlyphFontSpec *, Rune, XftFont *, const XGlyphInfo *, i
 static void xaddink(uchar *, int, int, XftFont *, FT_UInt, int, int);
 static void xfitmark(XftGlyphFontSpec *, int, int, int, int, int, int);
 static void xdrawglyph(Glyph, int, int);
+static void xdrawcursorshape(Glyph, int, int, Color);
+static int glidestart(int, int, Glyph, Color);
+static void glideframe(void);
 static void xclear(int, int, int, int);
 static int xgeommasktogravity(int);
 static int ximopen(Display *);
@@ -229,6 +232,13 @@ static void (*handler[LASTEvent])(XEvent *) = {
 /* Globals */
 static DC dc;
 static XWindow xw;
+static struct {
+	int on, shown, cx, cy;
+	double fx, fy, x, y;
+	struct timespec start;
+	Glyph g;
+	Color col;
+} glide;
 static XSelection xsel;
 static TermWindow win;
 
@@ -1856,8 +1866,10 @@ xdrawcursor(int cx, int cy, Glyph g, int ox, int oy, Glyph og)
 		og.mode ^= ATTR_REVERSE;
 	xdrawglyph(og, ox, oy);
 
-	if (IS_SET(MODE_HIDE))
+	if (IS_SET(MODE_HIDE)) {
+		glide.on = 0;
 		return;
+	}
 
 	/*
 	 * Select the right color for the right mode.
@@ -1887,32 +1899,12 @@ xdrawcursor(int cx, int cy, Glyph g, int ox, int oy, Glyph og)
 
 	/* draw the new one */
 	if (IS_SET(MODE_FOCUSED)) {
-		switch (win.cursor) {
-		case 7: /* st extension */
-			g.u = 0x2603; /* snowman (U+2603) */
-			/* FALLTHROUGH */
-		case 0: /* Blinking Block */
-		case 1: /* Blinking Block (Default) */
-		case 2: /* Steady Block */
-			xdrawglyph(g, cx, cy);
-			break;
-		case 3: /* Blinking Underline */
-		case 4: /* Steady Underline */
-			XftDrawRect(xw.draw, &drawcol,
-					borderpx + cx * win.cw,
-					borderpx + (cy + 1) * win.ch - \
-						cursorthickness,
-					win.cw, cursorthickness);
-			break;
-		case 5: /* Blinking bar */
-		case 6: /* Steady bar */
-			XftDrawRect(xw.draw, &drawcol,
-					borderpx + cx * win.cw,
-					borderpx + cy * win.ch,
-					cursorthickness, win.ch);
-			break;
-		}
+		if (!glidestart(cx, cy, g, drawcol))
+			xdrawcursorshape(g, cx, cy, drawcol);
 	} else {
+		glide.on = 0;
+		glide.cx = cx;
+		glide.cy = cy;
 		XftDrawRect(xw.draw, &drawcol,
 				borderpx + cx * win.cw,
 				borderpx + cy * win.ch,
@@ -1930,6 +1922,209 @@ xdrawcursor(int cx, int cy, Glyph g, int ox, int oy, Glyph og)
 				borderpx + (cy + 1) * win.ch - 1,
 				win.cw, 1);
 	}
+}
+
+void
+xdrawcursorshape(Glyph g, int cx, int cy, Color drawcol)
+{
+	switch (win.cursor) {
+	case 7: /* st extension */
+		g.u = 0x2603; /* snowman (U+2603) */
+		/* FALLTHROUGH */
+	case 0: /* Blinking Block */
+	case 1: /* Blinking Block (Default) */
+	case 2: /* Steady Block */
+		xdrawglyph(g, cx, cy);
+		break;
+	case 3: /* Blinking Underline */
+	case 4: /* Steady Underline */
+		XftDrawRect(xw.draw, &drawcol,
+				borderpx + cx * win.cw,
+				borderpx + (cy + 1) * win.ch - \
+					cursorthickness,
+				win.cw, cursorthickness);
+		break;
+	case 5: /* Blinking bar */
+	case 6: /* Steady bar */
+		XftDrawRect(xw.draw, &drawcol,
+				borderpx + cx * win.cw,
+				borderpx + cy * win.ch,
+				cursorthickness, win.ch);
+		break;
+	}
+}
+
+int
+glidestart(int cx, int cy, Glyph g, Color col)
+{
+	if (!cursorglide || !glide.shown) {
+		glide.on = 0;
+		glide.shown = 1;
+		glide.cx = cx;
+		glide.cy = cy;
+		return 0;
+	}
+	if (cx == glide.cx && cy == glide.cy) {
+		if (glide.on) {
+			glide.g = g;
+			glide.col = col;
+		}
+		return glide.on;
+	}
+	if ((cy == glide.cy && abs(cx - glide.cx) <= 2)
+	|| abs(cy - glide.cy) > (int)cursorgliderows
+	|| abs(cx - glide.cx) > (int)cursorglidecols) {
+		glide.on = 0;
+		glide.cx = cx;
+		glide.cy = cy;
+		return 0;
+	}
+	if (!glide.on) {
+		glide.x = glide.cx * win.cw;
+		glide.y = glide.cy * win.ch;
+	}
+	glide.fx = glide.x;
+	glide.fy = glide.y;
+	glide.cx = cx;
+	glide.cy = cy;
+	glide.g = g;
+	glide.col = col;
+	glide.on = 1;
+	clock_gettime(CLOCK_MONOTONIC, &glide.start);
+	return 1;
+}
+
+void
+glideframe(void)
+{
+	struct timespec now;
+	double t, p;
+	int w, h, oy;
+
+	if (!glide.on)
+		return;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	t = TIMEDIFF(now, glide.start) / cursorglide;
+	if (t >= 1) {
+		glide.on = 0;
+		xdrawcursorshape(glide.g, glide.cx, glide.cy, glide.col);
+		XCopyArea(xw.dpy, xw.buf, xw.win, dc.gc, 0, 0, win.w,
+				win.h, 0, 0);
+		return;
+	}
+	p = 1 - (1 - t) * (1 - t) * (1 - t);
+	glide.x = glide.fx + (glide.cx * win.cw - glide.fx) * p;
+	glide.y = glide.fy + (glide.cy * win.ch - glide.fy) * p;
+
+	w = glide.g.mode & ATTR_WIDE ? 2 * win.cw : win.cw;
+	h = win.ch;
+	oy = 0;
+	switch (win.cursor) {
+	case 3:
+	case 4:
+		oy = win.ch - cursorthickness;
+		h = cursorthickness;
+		break;
+	case 5:
+	case 6:
+		w = cursorthickness;
+		break;
+	}
+	XSetForeground(xw.dpy, dc.gc, glide.col.pixel);
+	XFillRectangle(xw.dpy, xw.win, dc.gc, borderpx + (int)glide.x,
+			borderpx + (int)glide.y + oy, w, h);
+}
+
+static unsigned long
+topixel(unsigned long mask, unsigned int v)
+{
+	int shift = 0, bits = 0;
+
+	if (!mask)
+		return 0;
+	while (!(mask & 1)) {
+		mask >>= 1;
+		shift++;
+	}
+	while (mask & 1) {
+		mask >>= 1;
+		bits++;
+	}
+	return (unsigned long)(bits >= 8 ? v << (bits - 8) : v >> (8 - bits))
+		<< shift;
+}
+
+unsigned long
+xnewimage(const uint32_t *px, int w, int h, int *cols, int *rows)
+{
+	XImage *im;
+	Pixmap pm;
+	XRenderColor *bg = &dc.col[defaultbg].color;
+	uint32_t c, bgc;
+	int x, y, depth = DefaultDepth(xw.dpy, xw.scr);
+
+	im = XCreateImage(xw.dpy, xw.vis, depth, ZPixmap, 0, NULL, w, h, 32, 0);
+	if (!im)
+		return 0;
+	im->data = xmalloc((size_t)im->bytes_per_line * h);
+	bgc = (bg->red >> 8) << 16 | (bg->green >> 8) << 8 | bg->blue >> 8;
+	for (y = 0; y < h; y++) {
+		for (x = 0; x < w; x++) {
+			c = px[(size_t)y * w + x];
+			if (!(c >> 24))
+				c = bgc;
+			XPutPixel(im, x, y,
+				topixel(xw.vis->red_mask, c >> 16 & 0xff)
+				| topixel(xw.vis->green_mask, c >> 8 & 0xff)
+				| topixel(xw.vis->blue_mask, c & 0xff));
+		}
+	}
+	pm = XCreatePixmap(xw.dpy, xw.win, w, h, depth);
+	XPutImage(xw.dpy, pm, dc.gc, im, 0, 0, 0, 0, w, h);
+	XDestroyImage(im);
+	*cols = (w + win.cw - 1) / win.cw;
+	*rows = (h + win.ch - 1) / win.ch;
+	return pm;
+}
+
+void
+xfreeimage(unsigned long pm)
+{
+	XFreePixmap(xw.dpy, pm);
+}
+
+void
+xdrawimage(unsigned long pm, int col, int row, int w, int h,
+		int sc, int sr, int nc, int nr)
+{
+	int sx = sc * win.cw, sy = sr * win.ch;
+	int dx = borderpx + col * win.cw + sx, dy = borderpx + row * win.ch + sy;
+
+	w = MIN(nc * win.cw, w - sx);
+	h = MIN(nr * win.ch, h - sy);
+
+	if (dy < borderpx) {
+		sy += borderpx - dy;
+		h -= borderpx - dy;
+		dy = borderpx;
+	}
+	if (dx < borderpx) {
+		sx += borderpx - dx;
+		w -= borderpx - dx;
+		dx = borderpx;
+	}
+	w = MIN(w, borderpx + win.tw - dx);
+	h = MIN(h, borderpx + win.th - dy);
+	if (w <= 0 || h <= 0)
+		return;
+	XCopyArea(xw.dpy, pm, xw.buf, dc.gc, sx, sy, w, h, dx, dy);
+}
+
+void
+xgetcellsize(int *cw, int *ch)
+{
+	*cw = win.cw;
+	*ch = win.ch;
 }
 
 void
@@ -2014,6 +2209,7 @@ xfinishdraw(void)
 {
 	XCopyArea(xw.dpy, xw.buf, xw.win, dc.gc, 0, 0, win.w,
 			win.h, 0, 0);
+	glideframe();
 	XSetForeground(xw.dpy, dc.gc,
 			dc.col[IS_SET(MODE_REVERSE)?
 				defaultfg : defaultbg].pixel);
@@ -2285,7 +2481,7 @@ run(void)
 	fd_set rfd;
 	int xfd = XConnectionNumber(xw.dpy), ttyfd, xev, drawing;
 	struct timespec seltv, *tv, now, lastblink, trigger;
-	double timeout;
+	double timeout, left;
 
 	/* Waiting for window mapping */
 	do {
@@ -2365,6 +2561,11 @@ run(void)
 				continue;  /* we have time, try to find idle */
 		}
 
+		if ((left = tsyncleft(synctimeout)) > 0) {
+			timeout = left;
+			continue;
+		}
+
 		/* idle detected or maxlatency exhausted -> draw */
 		timeout = -1;
 		if (blinktimeout && tattrset(ATTR_BLINK)) {
@@ -2382,6 +2583,9 @@ run(void)
 		draw();
 		XFlush(xw.dpy);
 		drawing = 0;
+		if (glide.on && IS_SET(MODE_VISIBLE)
+		&& (timeout < 0 || timeout > 1000.0 / 120))
+			timeout = 1000.0 / 120;
 	}
 }
 
@@ -2473,6 +2677,10 @@ xrdb_load(void)
 		XRESOURCE_LOAD_INTEGER("bellvolume", bellvolume);
 		XRESOURCE_LOAD_INTEGER("borderpx", borderpx);
 		XRESOURCE_LOAD_INTEGER("cursorshape", cursorshape);
+		XRESOURCE_LOAD_INTEGER("cursorglide", cursorglide);
+		XRESOURCE_LOAD_INTEGER("synctimeout", synctimeout);
+		XRESOURCE_LOAD_INTEGER("cursorgliderows", cursorgliderows);
+		XRESOURCE_LOAD_INTEGER("cursorglidecols", cursorglidecols);
 
 		XRESOURCE_LOAD_FLOAT("cwscale", cwscale);
 		XRESOURCE_LOAD_FLOAT("chscale", chscale);

@@ -14,12 +14,14 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 #include <wchar.h>
 
 #include "st.h"
 #include "win.h"
 #include "bidi.h"
+#include "sixel.h"
 
 #if   defined(__linux)
  #include <pty.h>
@@ -53,6 +55,8 @@ enum term_mode {
 	MODE_PRINT       = 1 << 5,
 	MODE_UTF8        = 1 << 6,
 	MODE_BIDI        = 1 << 7,
+	MODE_SIXELDM     = 1 << 8,
+	MODE_SIXELRIGHT  = 1 << 9,
 };
 
 enum cursor_movement {
@@ -115,6 +119,7 @@ typedef struct {
 typedef struct {
 	int row;      /* nb row */
 	int col;      /* nb col */
+	int maxcol;
 	Line *line;   /* screen */
 	Line *alt;    /* alternate screen */
 	int *dirty;   /* dirtyness of lines */
@@ -194,6 +199,15 @@ static void tsetattr(const int *, int);
 static void tsetchar(Rune, const Glyph *, int, int);
 static void taddmark(Rune);
 static void tsetdirt(int, int);
+static void tsixel(void);
+static void treportsize(int);
+static void treportmode(int);
+static void treportgraphics(void);
+static void timagesclear(int, int, int, int);
+static void timagesscroll(int, int);
+static void timagesshift(int);
+static void timagesfree(void);
+static void tdrawimages(void);
 static void tsetscroll(int, int);
 static void tswapscreen(void);
 static void tsetmode(int, int, const int *, int);
@@ -978,6 +992,277 @@ tattrset(int attr)
 	return 0;
 }
 
+typedef struct Image Image;
+struct Image {
+	Image *next;
+	unsigned long pix;
+	int x, y, w, h, cols, rows, alt, ngone;
+	unsigned char *gone;
+};
+
+#define IMAGEMAX 64
+
+static Image *images;
+static int nimages;
+static int syncing;
+static struct timespec syncstart;
+
+double
+tsyncleft(unsigned int timeout)
+{
+	struct timespec now;
+	double left;
+
+	if (!syncing)
+		return 0;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	left = timeout - TIMEDIFF(now, syncstart);
+	if (left <= 0) {
+		syncing = 0;
+		return 0;
+	}
+	return left;
+}
+
+void
+treportmode(int mode)
+{
+	char buf[40];
+	int v, len;
+
+	switch (mode) {
+	case 2026:
+		v = syncing ? 1 : 2;
+		break;
+	case 7:
+		v = IS_SET(MODE_WRAP) ? 1 : 2;
+		break;
+	case 47:
+	case 1047:
+	case 1049:
+		v = IS_SET(MODE_ALTSCREEN) ? 1 : 2;
+		break;
+	default:
+		v = 0;
+		break;
+	}
+	len = snprintf(buf, sizeof(buf), "\033[?%d;%d$y", mode, v);
+	ttywrite(buf, len, 0);
+}
+
+static void
+imageunlink(Image **pp)
+{
+	Image *im = *pp;
+
+	*pp = im->next;
+	if (im->alt == (IS_SET(MODE_ALTSCREEN) ? 1 : 0))
+		tsetdirt(im->y, im->y + im->rows - 1);
+	xfreeimage(im->pix);
+	free(im->gone);
+	free(im);
+	nimages--;
+}
+
+void
+timagesclear(int x1, int y1, int x2, int y2)
+{
+	Image **pp = &images, *im;
+	int alt = IS_SET(MODE_ALTSCREEN) ? 1 : 0;
+
+	while ((im = *pp)) {
+		if (im->alt == alt
+		&& im->x >= x1 && MIN(im->x + im->cols, term.col) - 1 <= x2
+		&& MAX(im->y, 0) >= y1
+		&& MIN(im->y + im->rows, term.row) - 1 <= y2)
+			imageunlink(pp);
+		else
+			pp = &im->next;
+	}
+}
+
+static void
+timagescover(int x, int y)
+{
+	Image **pp = &images, *im;
+	int alt = IS_SET(MODE_ALTSCREEN) ? 1 : 0, i;
+
+	while ((im = *pp)) {
+		if (im->alt != alt || !BETWEEN(x, im->x, im->x + im->cols - 1)
+		|| !BETWEEN(y, im->y, im->y + im->rows - 1)) {
+			pp = &im->next;
+			continue;
+		}
+		i = (y - im->y) * im->cols + (x - im->x);
+		if (!im->gone[i]) {
+			im->gone[i] = 1;
+			im->ngone++;
+		}
+		if (im->ngone == im->cols * im->rows)
+			imageunlink(pp);
+		else
+			pp = &im->next;
+	}
+}
+
+void
+timagesscroll(int orig, int n)
+{
+	Image **pp = &images, *im;
+	int alt = IS_SET(MODE_ALTSCREEN) ? 1 : 0;
+
+	while ((im = *pp)) {
+		if (im->alt == alt && im->y + im->rows > orig
+		&& im->y <= term.bot)
+			im->y -= n;
+		if (im->y + im->rows <= 0 || im->y >= term.row)
+			imageunlink(pp);
+		else
+			pp = &im->next;
+	}
+}
+
+void
+timagesshift(int n)
+{
+	Image **pp = &images, *im;
+
+	while ((im = *pp)) {
+		im->y -= n;
+		if (im->y + im->rows <= 0)
+			imageunlink(pp);
+		else
+			pp = &im->next;
+	}
+}
+
+void
+timagesfree(void)
+{
+	while (images)
+		imageunlink(&images);
+}
+
+static void
+drawimage(Image *im, int alt)
+{
+	int r, c, c0;
+
+	if (!im)
+		return;
+	drawimage(im->next, alt);
+	if (im->alt != alt)
+		return;
+	if (!im->ngone) {
+		xdrawimage(im->pix, im->x, im->y, im->w, im->h, 0, 0,
+				im->cols, im->rows);
+		return;
+	}
+	for (r = 0; r < im->rows; r++) {
+		for (c = 0; c < im->cols; c++) {
+			if (im->gone[r * im->cols + c])
+				continue;
+			for (c0 = c; c < im->cols && !im->gone[r * im->cols + c]; c++)
+				;
+			xdrawimage(im->pix, im->x, im->y, im->w, im->h, c0, r,
+					c - c0, 1);
+		}
+	}
+}
+
+void
+tdrawimages(void)
+{
+	drawimage(images, IS_SET(MODE_ALTSCREEN) ? 1 : 0);
+}
+
+void
+tsixel(void)
+{
+	Image *im, **pp;
+	uint32_t *px;
+	int w, h, i;
+
+	if (sixeldecode(strescseq.buf, strescseq.len, &px, &w, &h) < 0)
+		return;
+	im = xmalloc(sizeof(*im));
+	im->pix = xnewimage(px, w, h, &im->cols, &im->rows);
+	free(px);
+	if (!im->pix) {
+		free(im);
+		return;
+	}
+	im->x = IS_SET(MODE_SIXELDM) ? 0 : term.c.x;
+	im->y = IS_SET(MODE_SIXELDM) ? 0 : term.c.y;
+	im->w = w;
+	im->h = h;
+	im->alt = IS_SET(MODE_ALTSCREEN) ? 1 : 0;
+	im->ngone = 0;
+	im->gone = xmalloc(im->cols * im->rows);
+	memset(im->gone, 0, im->cols * im->rows);
+	timagesclear(im->x, im->y, im->x + im->cols - 1, im->y + im->rows - 1);
+	im->next = images;
+	images = im;
+	if (++nimages > IMAGEMAX) {
+		for (pp = &images; (*pp)->next; pp = &(*pp)->next)
+			;
+		imageunlink(pp);
+	}
+	tsetdirt(im->y, im->y + im->rows - 1);
+	if (IS_SET(MODE_SIXELDM))
+		return;
+	if (IS_SET(MODE_SIXELRIGHT)) {
+		for (i = 1; i < im->rows; i++)
+			tnewline(0);
+		tmoveto(im->x + im->cols, term.c.y);
+		return;
+	}
+	for (i = 0; i < im->rows; i++)
+		tnewline(0);
+}
+
+void
+treportsize(int what)
+{
+	char buf[40];
+	int cw, ch, len;
+
+	xgetcellsize(&cw, &ch);
+	switch (what) {
+	case 14:
+		len = snprintf(buf, sizeof(buf), "\033[4;%d;%dt",
+				term.row * ch, term.col * cw);
+		break;
+	case 16:
+		len = snprintf(buf, sizeof(buf), "\033[6;%d;%dt", ch, cw);
+		break;
+	case 18:
+		len = snprintf(buf, sizeof(buf), "\033[8;%d;%dt",
+				term.row, term.col);
+		break;
+	default:
+		return;
+	}
+	ttywrite(buf, len, 0);
+}
+
+void
+treportgraphics(void)
+{
+	char buf[48];
+	int cw, ch, len, item = csiescseq.arg[0], act = csiescseq.arg[1];
+
+	xgetcellsize(&cw, &ch);
+	if (item == 1 && (act == 1 || act == 4))
+		len = snprintf(buf, sizeof(buf), "\033[?1;0;256S");
+	else if (item == 2 && (act == 1 || act == 4))
+		len = snprintf(buf, sizeof(buf), "\033[?2;0;%d;%dS",
+				MIN(term.col * cw, 4096), MIN(term.row * ch, 4096));
+	else
+		len = snprintf(buf, sizeof(buf), "\033[?%d;1;0S", item);
+	ttywrite(buf, len, 0);
+}
+
 void
 tsetdirt(int top, int bot)
 {
@@ -1054,6 +1339,8 @@ treset(void)
 		tclearregion(0, 0, term.col-1, term.row-1);
 		tswapscreen();
 	}
+	timagesfree();
+	syncing = 0;
 }
 
 void
@@ -1092,6 +1379,7 @@ tscrolldown(int orig, int n)
 		term.line[i-n] = temp;
 	}
 
+	timagesscroll(orig, -n);
 	selscroll(orig, n);
 }
 
@@ -1112,6 +1400,7 @@ tscrollup(int orig, int n)
 		term.line[i+n] = temp;
 	}
 
+	timagesscroll(orig, n);
 	selscroll(orig, -n);
 }
 
@@ -1226,6 +1515,9 @@ tsetchar(Rune u, const Glyph *attr, int x, int y)
 	   BETWEEN(u, 0x41, 0x7e) && vt100_0[u - 0x41])
 		utf8decode(vt100_0[u - 0x41], &u, UTF_SIZ);
 
+	if (images)
+		timagescover(x, y);
+
 	if (term.line[y][x].mode & ATTR_WIDE) {
 		if (x+1 < term.col) {
 			term.line[y][x+1].u = ' ';
@@ -1264,6 +1556,20 @@ taddmark(Rune u)
 	term.dirty[y] = 1;
 }
 
+static void
+tblankcells(Line l, int x1, int x2)
+{
+	Glyph *gp;
+
+	for (gp = l + x1; gp < l + x2; gp++) {
+		gp->fg = term.c.attr.fg;
+		gp->bg = term.c.attr.bg;
+		gp->mode = 0;
+		gp->u = ' ';
+		memset(gp->marks, 0, sizeof(gp->marks));
+	}
+}
+
 void
 tclearregion(int x1, int y1, int x2, int y2)
 {
@@ -1292,7 +1598,10 @@ tclearregion(int x1, int y1, int x2, int y2)
 			gp->u = ' ';
 			memset(gp->marks, 0, sizeof(gp->marks));
 		}
+		if (x2 == term.col - 1)
+			tblankcells(term.line[y], term.col, term.maxcol);
 	}
+	timagesclear(x1, y1, x2, y2);
 }
 
 void
@@ -1580,6 +1889,19 @@ tsetmode(int priv, int set, const int *args, int narg)
 			case 1034: /* 1034: enable 8-bit mode for keyboard input */
 				xsetmode(set, MODE_8BIT);
 				break;
+			case 80:
+				MODBIT(term.mode, set, MODE_SIXELDM);
+				break;
+			case 8452:
+				MODBIT(term.mode, set, MODE_SIXELRIGHT);
+				break;
+			case 1070:
+				break;
+			case 2026:
+				syncing = set;
+				if (set)
+					clock_gettime(CLOCK_MONOTONIC, &syncstart);
+				break;
 			case 1049: /* swap screen & set/restore cursor as xterm */
 				if (!allowaltscreen)
 					break;
@@ -1700,6 +2022,14 @@ csihandle(void)
 		if (csiescseq.arg[0] == 0)
 			ttywrite(vtiden, strlen(vtiden), 0);
 		break;
+	case 't':
+		treportsize(csiescseq.arg[0]);
+		break;
+	case '$':
+		if (!csiescseq.priv || csiescseq.mode[1] != 'p')
+			goto unknown;
+		treportmode(csiescseq.arg[0]);
+		break;
 	case 'b': /* REP -- if last char is printable print it <n> more times */
 		LIMIT(csiescseq.arg[0], 1, 65535);
 		if (term.lastc)
@@ -1786,7 +2116,10 @@ csihandle(void)
 		}
 		break;
 	case 'S': /* SU -- Scroll <n> line up */
-		if (csiescseq.priv) break;
+		if (csiescseq.priv) {
+			treportgraphics();
+			break;
+		}
 		DEFAULT(csiescseq.arg[0], 1);
 		tscrollup(term.top, csiescseq.arg[0]);
 		break;
@@ -1942,6 +2275,10 @@ strhandle(void)
 	};
 
 	term.esc &= ~(ESC_STR_END|ESC_STR);
+	if (strescseq.type == 'P') {
+		tsixel();
+		return;
+	}
 	strparse();
 	par = (narg = strescseq.narg) ? atoi(strescseq.args[0]) : 0;
 
@@ -2629,7 +2966,7 @@ tresize(int col, int row)
 {
 	int i;
 	int minrow = MIN(row, term.row);
-	int mincol = MIN(col, term.col);
+	int maxcol = MAX(col, term.maxcol);
 	int *bp;
 	TCursor c;
 
@@ -2652,6 +2989,7 @@ tresize(int col, int row)
 	if (i > 0) {
 		memmove(term.line, term.line + i, row * sizeof(Line));
 		memmove(term.alt, term.alt + i, row * sizeof(Line));
+		timagesshift(i);
 	}
 	for (i += row; i < term.row; i++) {
 		free(term.line[i]);
@@ -2673,15 +3011,22 @@ tresize(int col, int row)
 
 	/* resize each row to new width, zero-pad if needed */
 	for (i = 0; i < minrow; i++) {
-		term.line[i] = xrealloc(term.line[i], col * sizeof(Glyph));
-		term.alt[i]  = xrealloc(term.alt[i],  col * sizeof(Glyph));
+		if (maxcol == term.maxcol)
+			continue;
+		term.line[i] = xrealloc(term.line[i], maxcol * sizeof(Glyph));
+		term.alt[i]  = xrealloc(term.alt[i],  maxcol * sizeof(Glyph));
+		tblankcells(term.line[i], term.maxcol, maxcol);
+		tblankcells(term.alt[i], term.maxcol, maxcol);
 	}
 
 	/* allocate any new rows */
 	for (/* i = minrow */; i < row; i++) {
-		term.line[i] = xmalloc(col * sizeof(Glyph));
-		term.alt[i] = xmalloc(col * sizeof(Glyph));
+		term.line[i] = xmalloc(maxcol * sizeof(Glyph));
+		term.alt[i] = xmalloc(maxcol * sizeof(Glyph));
+		tblankcells(term.line[i], 0, maxcol);
+		tblankcells(term.alt[i], 0, maxcol);
 	}
+	term.maxcol = maxcol;
 	if (col > term.col) {
 		bp = term.tabs + term.col;
 
@@ -2701,9 +3046,6 @@ tresize(int col, int row)
 	/* Clearing both screens (it makes dirty all lines) */
 	c = term.c;
 	for (i = 0; i < 2; i++) {
-		if (mincol < col && 0 < minrow) {
-			tclearregion(mincol, 0, col - 1, minrow - 1);
-		}
 		if (0 < col && minrow < row) {
 			tclearregion(0, minrow, col - 1, row - 1);
 		}
@@ -2711,6 +3053,7 @@ tresize(int col, int row)
 		tcursor(CURSOR_LOAD);
 	}
 	term.c = c;
+	tfulldirt();
 }
 
 void
@@ -2799,6 +3142,7 @@ draw(void)
 
 	xdrawcursor(cx, term.c.y, term.bidi[term.c.y].vis[cx],
 			term.ocx, term.ocy, term.bidi[term.ocy].vis[term.ocx]);
+	tdrawimages();
 	term.ocx = cx;
 	term.ocy = term.c.y;
 	xfinishdraw();

@@ -27,7 +27,7 @@ char *scroll = NULL;
 char *stty_args = "stty raw pass8 nl -echo -iexten -cstopb 38400";
 
 /* identification sequence returned in DA and DECID */
-char *vtiden = "\033[?6c";
+char *vtiden = "\033[?62;4c";
 
 /* Kerning / character bounding-box multipliers */
 static float cwscale = 1.0;
@@ -59,6 +59,7 @@ int allowwindowops = 1;
  */
 static double minlatency = 2;
 static double maxlatency = 33;
+static unsigned int synctimeout = 150;
 
 /*
  * blinking timeout (set to 0 to disable blinking) for the terminal blinking
@@ -70,6 +71,9 @@ static unsigned int blinktimeout = 800;
  * thickness of underline and bar cursors
  */
 static unsigned int cursorthickness = 2;
+static unsigned int cursorglide = 80;
+static unsigned int cursorgliderows = 4;
+static unsigned int cursorglidecols = 40;
 
 /*
  * bell volume. It must be a value between -100 and 100. Use 0 for disabling

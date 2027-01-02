@@ -64,6 +64,20 @@ dwm no longer passes color flags to dmenu, so every dmenu caller looks the same.
   `ctrl shift b` turns the ordering off. Vim and Neovim need
   no setting.
   The same work on plain st is [st-arabic](https://github.com/bilarabiya/st-arabic).
+  The cursor glides to a nearby spot over `cursorglide` ms (80; 0 turns it
+  off) when it jumps at most `cursorgliderows` lines and `cursorglidecols`
+  columns; typing and long jumps move it at once. A window made narrower
+  hides the end of each line instead of dropping it, so it shows again when
+  the window grows.
+  Sixel images show in place (`st/sixel.c`): chafa, img2sixel and the like
+  draw pictures and animations inline. Images scroll with the text, go when
+  the screen is cleared or a new image covers them, and programs that ask are
+  told about sixel support, the cell and window size in pixels, and the
+  number of colors. Modes 80 and 8452 place an image at the top left or leave
+  the cursor to its right.
+  Synchronized output (mode 2026): nvim, tmux and others wrap each redraw, and
+  st shows only the finished screen, so fast scrolling does not flicker. An
+  update that never ends is drawn anyway after `synctimeout` (150 ms).
 - **dmenu** the BreadOnPenguins fork (center + xresources), plus a fix for a
   crash when no Xresources are loaded. `ctrl j` and `ctrl k` move down and up
   the list, like `ctrl n` and `ctrl p` (they used to be Return and delete right).

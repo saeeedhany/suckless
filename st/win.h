@@ -38,4 +38,8 @@ void xsetmode(int, unsigned int);
 void xsetpointermotion(int);
 void xsetsel(char *);
 int xstartdraw(void);
+unsigned long xnewimage(const uint32_t *, int, int, int *, int *);
+void xfreeimage(unsigned long);
+void xdrawimage(unsigned long, int, int, int, int, int, int, int, int);
+void xgetcellsize(int *, int *);
 void xximspot(int, int);
